@@ -131,7 +131,10 @@ function inkedEdges(samples) {
 }
 
 async function measureWindow(page, viewport) {
-  const { subjects, pins, shown } = await page.call('g17.scan', INKED_ELEMENTS)
+  const { subjects, pins, total, shown } = await page.call(
+    'g17.scan',
+    INKED_ELEMENTS,
+  )
   const samples = subjects.flatMap((subject) => samplesOf(subject, pins))
   const standings = await page.call('g17.onBoard', samples)
   const standing = (...wanted) =>
@@ -165,6 +168,7 @@ async function measureWindow(page, viewport) {
       }
     }),
     inked: inkedEdges(samples),
+    total,
     shown,
     lighter: pixels.lighter,
     board: pixels.board,
@@ -198,14 +202,12 @@ function neverSettled(views) {
   }))
 }
 
-// The most of each named selector that any window showed.
-function mostShown(views) {
-  const shown = {}
-  for (const [name, count] of views.flatMap((view) =>
-    Object.entries(view.shown),
-  ))
-    shown[name] = Math.max(shown[name] ?? 0, count)
-  return shown
+// The most of each named selector that any window counted.
+function mostCounted(perWindow) {
+  const most = {}
+  for (const [name, count] of perWindow.flatMap(Object.entries))
+    most[name] = Math.max(most[name] ?? 0, count)
+  return most
 }
 
 function windowTops(scrollHeight, height) {
@@ -243,7 +245,8 @@ async function measureBoard(page, viewport) {
     points,
     undecided: neverSettled(views),
     inked: [...inked.values()],
-    shown: mostShown(views),
+    total: mostCounted(views.map((view) => view.total)),
+    shown: mostCounted(views.map((view) => view.shown)),
     lighter,
     board,
   }

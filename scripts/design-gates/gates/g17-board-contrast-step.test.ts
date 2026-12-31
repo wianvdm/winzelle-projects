@@ -25,6 +25,8 @@ interface Scene {
   cover?: Band
   // The selector the sheet answers to.
   named?: string
+  // A second element answers it too, and is not shown.
+  hiddenTwin?: boolean
   // Pixels of every capture, in device pixels; unset where none is read.
   pixel?: (x: number, y: number) => number[]
   // Device pixels per CSS pixel of those captures.
@@ -73,13 +75,16 @@ function imageOf(pixel: NonNullable<Scene['pixel']>, scale: number) {
 
 // The page as the in-page code sees it. Like Chrome, its hit test returns
 // nothing in the window's last pixel row.
-function browser({ sheet, cover, named, pixel, scale = 1 }: Scene) {
+function browser(scene: Scene) {
+  const { sheet, cover, named, pixel, scale = 1 } = scene
   const window = { scrollY: 0, __probe: {} as Record<string, unknown> }
   const home = element('home')
   home.contains = () => true
   const main = element('main', true)
   const paper = element('sheet')
   const covering = element('cover')
+  const twin = element('twin')
+  const answering = scene.hiddenTwin ? [paper, twin] : [paper]
   paper.matches = (selector) => selector === named
   const holds = (band: Band | undefined, x: number, y: number) =>
     !!band && x >= LEFT && x < RIGHT && y >= band.top && y < band.bottom
@@ -110,7 +115,7 @@ function browser({ sheet, cover, named, pixel, scale = 1 }: Scene) {
       Object.assign(functions, extension),
     overlap: { measureRectangles: () => [{ a: { corners: corners() } }] },
     shared: {
-      isShown: () => true,
+      isShown: (of: unknown) => of !== twin,
       selectorOf: () => 'div.sheet',
       idOf: () => 1,
       parseColour: (css: string) => ({
@@ -156,8 +161,10 @@ function browser({ sheet, cover, named, pixel, scale = 1 }: Scene) {
       createRange: () => ({}),
       elementsFromPoint,
       querySelector: () => home,
-      querySelectorAll: (selector: string) =>
-        selector === '.wz-home *' || selector === named ? [paper] : [],
+      querySelectorAll: (selector: string) => {
+        if (selector === '.wz-home *') return [paper]
+        return selector === named ? answering : []
+      },
     },
   })
   return { window, functions }
@@ -285,6 +292,17 @@ describe("G17's step", () => {
     const lined = result.points.filter((point) => point.named)
     expect(lined.map((point) => point.place)).toEqual([...Array(12).keys()])
     expect(onEdge(lined, 'top')).toHaveLength(12)
+  })
+
+  it('counts apart a named element that is not shown', async () => {
+    const result = await measure({
+      scrollHeight: ONE_WINDOW,
+      sheet: { top: 100, bottom: 200 },
+      named: '.wz-docket',
+      hiddenTwin: true,
+    })
+    expect(result.total).toEqual({ '.wz-docket': 2 })
+    expect(result.shown).toEqual({ '.wz-docket': 1 })
   })
 
   it('counts the shown elements each entry names', async () => {

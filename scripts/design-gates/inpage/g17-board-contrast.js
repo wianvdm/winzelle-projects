@@ -136,6 +136,14 @@
     return { x: at('x'), y: at('y'), radius: width / 2 }
   }
 
+  const countMatches = (names, filter) =>
+    Object.fromEntries(
+      names.map((name) => [
+        name,
+        [...document.querySelectorAll(name)].filter(filter).length,
+      ]),
+    )
+
   async function scan(names = []) {
     await frame()
     await frame()
@@ -157,13 +165,10 @@
         .filter(isShown)
         .map(pinOf)
         .filter(Boolean),
-      // Also the named elements that are no subject, so that none goes unseen.
-      shown: Object.fromEntries(
-        names.map((name) => [
-          name,
-          [...document.querySelectorAll(name)].filter(isShown).length,
-        ]),
-      ),
+      // Also the named elements that are no subject or not shown, so that none
+      // goes unseen.
+      total: countMatches(names, Boolean),
+      shown: countMatches(names, isShown),
     }
   }
 

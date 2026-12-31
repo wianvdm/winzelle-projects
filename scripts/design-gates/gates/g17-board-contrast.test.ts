@@ -63,6 +63,7 @@ function withDocket(result: G17Result): G17Result {
     subjects: [...result.subjects, { selector: docketTop.selector }],
     points: [...result.points, lined(7)],
     inked: [{ ...docketTop, places: 3 }],
+    total: { '.wz-docket': 1 },
     shown: { '.wz-docket': 1 },
   }
 }
@@ -75,6 +76,7 @@ function entry(size: number, result: Partial<G17Result> = {}): G17Entry {
     points: [point()],
     undecided: [],
     inked: [],
+    total: {},
     shown: {},
     lighter: { count: 0, positions: [] },
     board: '#b2c5d6',
@@ -271,6 +273,7 @@ describe('G17 Board contrast', () => {
 describe('G17 edge judged by its ink line', () => {
   const inked = [{ ...docketTop, places: 3 }]
   const shown = { '.wz-docket': 1 }
+  const total = shown
   const gap = '390: no reading of the ink line on .wz-docket top'
 
   // A counted sheet beside the docket, as on the page.
@@ -285,6 +288,7 @@ describe('G17 edge judged by its ink line', () => {
           ? entry(each, {
               points: [point(), ...points],
               inked,
+              total,
               shown,
               ...result,
             })
@@ -436,6 +440,7 @@ describe('G17 edge judged by its ink line', () => {
       [lined(7)],
     ],
     ['the edge wholly off the board', {}, []],
+    ['a second docket, hidden', { total: { '.wz-docket': 2 } }, [lined(7)]],
   ])('cannot pass with %s, and names the entry', (_, result, points) => {
     const judged = docketAt(390, points, result)
     expect(judged.status).toBe('unknown')

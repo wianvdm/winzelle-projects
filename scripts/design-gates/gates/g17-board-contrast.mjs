@@ -161,10 +161,10 @@ function isUnread(inked, { points, undecided }, size) {
 const entriesAt = (size) =>
   INK_LINE_EDGES.filter((entry) => entry.size === size)
 
-// The entry covers one edge of one element: none or two of them measured, or a
-// second one shown but not measured, leaves nothing to judge.
-function onlyEdge({ element, edge }, { inked, shown }) {
-  if (shown[element] !== 1) return undefined
+// The entry covers one edge of one element: anything but one such element on the
+// page, shown and measured, leaves nothing to judge.
+function onlyEdge({ element, edge }, { inked, total, shown }) {
+  if (total[element] !== 1 || shown[element] !== 1) return undefined
   const matches = inked.filter(
     (each) => each.named === element && each.edge === edge,
   )
