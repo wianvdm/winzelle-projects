@@ -1,198 +1,582 @@
-import { useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type KeyboardEvent,
+} from 'react'
+import { flushSync } from 'react-dom'
 
 import { contactFacts } from '../../content/next/index.ts'
-import { matchesMedia } from '../sections/ExplorerSheet.tsx'
-import type { LiveMap, PinGeometry } from './loadMap.ts'
+import {
+  BUSINESS,
+  mapCopy,
+  mapLead,
+  mapStatus,
+  mapSuburbs,
+  moreSuburbsLabel,
+  type MapSelection,
+  type MapSuburb,
+} from '../../content/next/map-copy.ts'
+import { watchMedia } from '../drawings/primitives.tsx'
+import { matchesMedia, ONE_COLUMN_QUERY } from '../sections/ExplorerSheet.tsx'
+import type { BayMap } from './loadMap.ts'
 
-const MAP_IMAGE_BASE = '/content/images/map-ben-kamma'
-const MAP_IMAGE_WIDTH = 1536
-const MAP_IMAGE_HEIGHT = 1024
 const NOTE_ID = 'wz-map-note'
 const FAILED_NOTE_ID = 'wz-map-failed'
-const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)'
+const KEY_LIST_ID = 'wz-key-list'
 const TOUCH_FIRST_QUERY = '(pointer: coarse)'
-// The pin drawing below: 28 by 42, its tip at (14, 40).
-const PIN_SIZE: PinGeometry['size'] = [28, 42]
-const PIN_TIP: PinGeometry['tip'] = [14, 40]
+/** Room the sticky bar takes: the map never starts above this. */
+const BAR_CLEARANCE_PX = 86
+/** The key shows this many rows of tags until its button is pressed. */
+const KEY_ROWS = 2
+// Tags of one row can differ by a rounded pixel.
+const ROW_TOLERANCE_PX = 1
 
-type MapPhase = 'preview' | 'loading' | 'live' | 'failed'
-
-interface MapMarkProps {
-  /** Names the pin once it marks a live map; on the preview it is decoration. */
-  pinLabel?: string
+function subscribeToColumns(notify: () => void) {
+  return watchMedia(ONE_COLUMN_QUERY, notify)
 }
 
-function MapMark({ pinLabel }: MapMarkProps) {
-  const pinNaming = pinLabel
-    ? { role: 'img', 'aria-label': pinLabel }
-    : { 'aria-hidden': true }
-  return (
-    <>
-      <svg className="wz-map-pin" viewBox="0 0 28 42" {...pinNaming}>
-        <ellipse cx="18" cy="40" rx="7" ry="2.2" fill="#102e44" opacity="0.3" />
-        <path
-          d="M14 40C14 40 3 25 3 14a11 11 0 0 1 22 0c0 11-11 26-11 26z"
-          fill="#102e44"
-          stroke="#ffffff"
-          strokeWidth="2"
-        />
-        <circle cx="14" cy="14" r="4.2" fill="#ffffff" />
-      </svg>
-      <a
-        className="wz-map-tag"
-        href={contactFacts.directionsUrl}
-        target="_blank"
-        rel="noopener"
-        aria-label={contactFacts.mapLinkLabel}
-      >
-        {contactFacts.mapTag}
-      </a>
-    </>
+function useOneColumn(): boolean {
+  return useSyncExternalStore(
+    subscribeToColumns,
+    () => matchesMedia(ONE_COLUMN_QUERY),
+    // A server render has no window to measure; the computer layout stands.
+    () => false,
   )
 }
 
-/** Where the preview pin's tip sits, from the frame's centre. */
-function tipOffset(
-  frame: HTMLElement,
-  mark: HTMLElement,
-): PinGeometry['offset'] {
-  const frameBox = frame.getBoundingClientRect()
-  const markBox = mark.getBoundingClientRect()
-  return [
-    markBox.left + PIN_TIP[0] - (frameBox.left + frameBox.width / 2),
-    markBox.top + PIN_TIP[1] - (frameBox.top + frameBox.height / 2),
-  ]
+/* ---- The suburb key ---- */
+
+interface KeyFit {
+  toggle(): void
+  stop(): void
+}
+
+/** The top of each row in layout px, which the print's tilt never skews. */
+function rowTops(tags: HTMLElement[]): number[] {
+  const tops: number[] = []
+  for (const { offsetTop } of tags) {
+    const lastTop = tops[tops.length - 1] ?? -Infinity
+    if (offsetTop > lastTop + ROW_TOLERANCE_PX) tops.push(offsetTop)
+  }
+  return tops
+}
+
+/** Shows the tags up to the one at `last` and hides the rest. */
+function showTagsUpTo(tags: HTMLElement[], last: number) {
+  tags.forEach((tag, index) => {
+    tag.hidden = index > last
+  })
 }
 
 /**
- * The map print (spec S6). It shows a still picture of the map until the
- * visitor asks for the live one, so a visitor who never does sends nothing
- * to OpenStreetMap; then Leaflet loads and the pin stays where it was.
+ * Hides tags from the end of the row at `rowTop` until `more` fits in it,
+ * and returns the index of the last tag still shown.
  */
-export function ContactMap() {
-  const [phase, setPhase] = useState<MapPhase>('preview')
-  const [markElement, setMarkElement] = useState<HTMLElement | null>(null)
-  const frameRef = useRef<HTMLDivElement>(null)
-  const previewMarkRef = useRef<HTMLDivElement>(null)
-  const liveRef = useRef<HTMLDivElement>(null)
-  const pinOffsetRef = useRef<PinGeometry['offset']>([0, 0])
-  const focusMapRef = useRef(false)
-  const activated = phase === 'loading' || phase === 'live'
+function makeRoomFor(more: HTMLElement, tags: HTMLElement[], rowTop: number) {
+  const rowEnd = rowTop + ROW_TOLERANCE_PX
+  let last = tags.filter((tag) => tag.offsetTop <= rowEnd).length - 1
+  showTagsUpTo(tags, last)
+  while (last > 0 && more.offsetTop > rowEnd) {
+    last -= 1
+    showTagsUpTo(tags, last)
+  }
+  return last
+}
+
+/**
+ * Keeps the key to two rows, with a button at the end of the second one that
+ * shows the rest. It works on the rendered tags, because how many fit depends
+ * on the width and the fonts. React leaves alone what this writes: `hidden` on
+ * the tags, and the button's text and state.
+ */
+function fitKey(list: HTMLElement, more: HTMLButtonElement): KeyFit {
+  const run = list.parentElement!
+  let open = false
+  let lastShown: number | null = null
+  let fittedWidth = 0
+
+  const readTags = () => [...list.children] as HTMLElement[]
+  const focusTag = (tag: HTMLElement) =>
+    tag.querySelector('button')?.focus({ preventScroll: true })
+
+  function showRows(tags: HTMLElement[], shutAt: number) {
+    showTagsUpTo(tags, open ? tags.length : shutAt)
+    more.setAttribute('aria-expanded', String(open))
+    more.textContent = open
+      ? mapCopy.keyFewerLabel
+      : moreSuburbsLabel(tags.length)
+  }
+
+  function measure(tags: HTMLElement[]) {
+    // Every tag shows while the rows are counted. A key that fits has no
+    // button, so no open or shut state either.
+    more.hidden = true
+    more.removeAttribute('aria-expanded')
+    showTagsUpTo(tags, tags.length)
+    lastShown = null
+    const tops = rowTops(tags)
+    if (tops.length <= KEY_ROWS) {
+      open = false
+      return
+    }
+    // Placed with the label it has when shut, so opening never moves the cut.
+    more.hidden = false
+    more.textContent = moreSuburbsLabel(tags.length)
+    lastShown = makeRoomFor(more, tags, tops[KEY_ROWS - 1])
+    showRows(tags, lastShown)
+  }
+
+  /** Focus never falls to the page when the element that had it is hidden. */
+  function keepFocus(focused: HTMLElement, tags: HTMLElement[]) {
+    if (!focused.closest('[hidden]')) {
+      focused.focus({ preventScroll: true })
+      return
+    }
+    if (more.hidden) focusTag(tags[tags.length - 1])
+    else more.focus({ preventScroll: true })
+  }
+
+  function fit() {
+    if (!run.clientWidth) return
+    fittedWidth = run.clientWidth
+    const active = document.activeElement
+    const focused = run.contains(active) ? (active as HTMLElement) : null
+    const tags = readTags()
+    measure(tags)
+    if (focused) keepFocus(focused, tags)
+  }
+
+  function toggle() {
+    if (lastShown === null) return
+    open = !open
+    const tags = readTags()
+    showRows(tags, lastShown)
+    if (open) tags[lastShown + 1].querySelector('button')?.focus()
+    else more.focus()
+  }
+
+  fit()
+  const observer =
+    typeof ResizeObserver === 'function'
+      ? new ResizeObserver(() => {
+          if (run.clientWidth !== fittedWidth) fit()
+        })
+      : null
+  observer?.observe(run)
+  // The tags change width when a font they use finishes loading.
+  document.fonts?.addEventListener('loadingdone', fit)
+
+  return {
+    toggle,
+    stop() {
+      observer?.disconnect()
+      document.fonts?.removeEventListener('loadingdone', fit)
+    },
+  }
+}
+
+interface SuburbKeyProps {
+  suburbs: MapSuburb[]
+  selection: MapSelection
+  onPressSuburb: (name: string) => void
+  onPressBusiness: () => void
+}
+
+/** The keyboard way into the map: every suburb, then the business. */
+function SuburbKey({
+  suburbs,
+  selection,
+  onPressSuburb,
+  onPressBusiness,
+}: SuburbKeyProps) {
+  const listRef = useRef<HTMLUListElement>(null)
+  const moreRef = useRef<HTMLButtonElement>(null)
+  const fitRef = useRef<KeyFit>(null)
+
+  useLayoutEffect(() => {
+    const fit = fitKey(listRef.current!, moreRef.current!)
+    fitRef.current = fit
+    return () => fit.stop()
+  }, [suburbs])
+
+  return (
+    <div className="wz-map-key">
+      <div className="wz-key-run">
+        {/* An explicit role: some screen readers drop the list from a list
+            laid out as contents. */}
+        <ul
+          className="wz-key-list"
+          id={KEY_LIST_ID}
+          ref={listRef}
+          role="list"
+          aria-label={mapCopy.keyListLabel}
+        >
+          {suburbs.map(({ name, photos, approximate }) => (
+            <li key={name}>
+              <button
+                type="button"
+                className="wz-key-tag"
+                aria-pressed={selection === name}
+                onClick={() => onPressSuburb(name)}
+              >
+                {`${name} `}
+                <span className="wz-key-count">
+                  {photos.length}
+                  <span className="wz-key-unit">
+                    {photos.length === 1
+                      ? mapCopy.countUnitOne
+                      : mapCopy.countUnitMany}
+                  </span>
+                  {approximate && mapCopy.aboutSuffix}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        {/* fitKey shows and words this button. */}
+        <button
+          type="button"
+          className="wz-key-more"
+          ref={moreRef}
+          aria-controls={KEY_LIST_ID}
+          hidden
+          onClick={() => fitRef.current?.toggle()}
+        />
+      </div>
+      <p className="wz-key-home">
+        <button
+          type="button"
+          className="wz-key-business"
+          aria-pressed={selection === BUSINESS}
+          onClick={onPressBusiness}
+        >
+          <span>
+            <span className="wz-key-business-name">{mapCopy.businessName}</span>
+            {`, ${mapCopy.businessPlace}`}
+          </span>
+        </button>
+      </p>
+    </div>
+  )
+}
+
+/* ---- The print ---- */
+
+/** 'starting': "Show the map" was pressed before the map was there. */
+type MapPhase = 'resting' | 'starting' | 'live' | 'failed'
+
+function findIn(root: HTMLElement | null, selector: string) {
+  return root?.querySelector<HTMLElement>(selector) ?? null
+}
+
+function findDirections(bay: HTMLElement | null) {
+  return findIn(bay, '.wz-map-business-links a')
+}
+
+/** An instant jump: the flight is the press's one move. */
+function keepMapClearOfBar(bay: HTMLElement) {
+  const overlap = BAR_CLEARANCE_PX - bay.getBoundingClientRect().top
+  if (overlap > 0) window.scrollBy({ top: -overlap, behavior: 'instant' })
+}
+
+interface ContactMapProps {
+  suburbs?: MapSuburb[]
+}
+
+/**
+ * The map print (spec S6, #144): a drawn overview of the Bay with the suburbs
+ * the photos come from. Nothing reaches OpenStreetMap until the visitor
+ * presses "Show the map"; the tiles then go under the same overlays.
+ */
+export function ContactMap({ suburbs = mapSuburbs }: ContactMapProps) {
+  const phone = useOneColumn()
+  const [selection, setSelection] = useState<MapSelection>(null)
+  const [phase, setPhase] = useState<MapPhase>('resting')
+  const [attempt, setAttempt] = useState(0)
+  const printRef = useRef<HTMLElement>(null)
+  const bayRef = useRef<HTMLDivElement>(null)
+  const showRef = useRef<HTMLButtonElement>(null)
+  const backRef = useRef<HTMLButtonElement>(null)
+  const mapRef = useRef<BayMap | null>(null)
+  // What the map's late callbacks read: they outlive the render that made them.
+  const latestRef = useRef<{ selection: MapSelection; phase: MapPhase }>({
+    selection: null,
+    phase: 'resting',
+  })
+  const loadFailedRef = useRef(false)
+  /** Where focus goes once the map is there (again). */
+  const owedFocusRef = useRef<'map' | 'note' | null>(null)
+
+  // At once, so what the map measures and what takes focus is on the page.
+  function changePhase(next: MapPhase) {
+    latestRef.current.phase = next
+    flushSync(() => setPhase(next))
+  }
+
+  function select(next: MapSelection) {
+    latestRef.current.selection = next
+    owedFocusRef.current = null
+    flushSync(() => setSelection(next))
+    mapRef.current?.show(next)
+  }
+
+  /** A press on the key or the map: what it shows has to be in sight. */
+  function showInSight(next: MapSelection) {
+    select(next)
+    keepMapClearOfBar(bayRef.current!)
+  }
+
+  /** False once the visitor has moved on, to the form for example. */
+  function focusIsFree() {
+    const active = document.activeElement
+    return active === document.body || !!printRef.current?.contains(active)
+  }
+
+  function fail(error: unknown) {
+    console.error(error)
+    changePhase('failed')
+    const active = document.activeElement
+    if (active !== document.body && active !== bayRef.current) return
+    showRef.current?.focus({ preventScroll: true })
+  }
+
+  async function layTiles(map: BayMap) {
+    try {
+      await map.goLive()
+    } catch (error) {
+      if (mapRef.current === map) fail(error)
+    }
+  }
+
+  function openMap(map: BayMap) {
+    const takesFocus = focusIsFree()
+    // Before the focus: Leaflet's arrow keys start at a focus event it hears.
+    void layTiles(map)
+    changePhase('live')
+    if (!takesFocus || !bayRef.current) return
+    bayRef.current.focus({ preventScroll: true })
+    keepMapClearOfBar(bayRef.current)
+  }
+
+  function payOwedFocus() {
+    const owed = owedFocusRef.current
+    owedFocusRef.current = null
+    if (!owed || !focusIsFree()) return
+    const target =
+      owed === 'note' ? findDirections(bayRef.current) : bayRef.current
+    target?.focus({ preventScroll: true })
+  }
+
+  /** Puts a new map where the visitor was: after loading, or at a new width. */
+  function resume(map: BayMap) {
+    map.show(latestRef.current.selection, { animate: false })
+    if (latestRef.current.phase === 'live') void layTiles(map)
+    payOwedFocus()
+    if (latestRef.current.phase === 'starting') openMap(map)
+  }
+
+  function failLoading(error: unknown) {
+    loadFailedRef.current = true
+    const { phase: current } = latestRef.current
+    if (current === 'starting' || current === 'live') {
+      fail(error)
+      return
+    }
+    // Nobody asked for the full map yet, so the note comes without the focus.
+    console.error(error)
+    changePhase('failed')
+  }
+
+  /** A new width loaded the chunk that had failed: the note is out of date. */
+  function clearFailedNote() {
+    if (latestRef.current.phase === 'failed') changePhase('resting')
+  }
+
+  function rememberFocus(bay: HTMLElement) {
+    const active = document.activeElement
+    if (!(active instanceof HTMLElement) || !bay.contains(active)) return
+    owedFocusRef.current = active.closest('.wz-map-business') ? 'note' : 'map'
+    // So that the next map hears the focus come back.
+    active.blur()
+  }
 
   useEffect(() => {
-    if (!activated) return
+    const bay = bayRef.current!
     let cancelled = false
-    let liveMap: LiveMap | null = null
+    let map: BayMap | null = null
+    const failedBefore = loadFailedRef.current
+    loadFailedRef.current = false
 
     async function start() {
       try {
-        const { createLiveMap } = await import('./loadMap.ts')
-        const container = liveRef.current
-        if (cancelled || !container) return
-        liveMap = createLiveMap(container, {
-          pin: { size: PIN_SIZE, tip: PIN_TIP, offset: pinOffsetRef.current },
-          reducedMotion: matchesMedia(REDUCED_MOTION_QUERY),
-          touchFirst: matchesMedia(TOUCH_FIRST_QUERY),
-        })
-        setMarkElement(liveMap.markElement)
-        setPhase('live')
-        if (focusMapRef.current) container.focus()
-      } catch (error) {
+        const { createBayMap } = await import('./loadMap.ts')
         if (cancelled) return
-        console.error(error)
-        setPhase('failed')
+        map = createBayMap(bay, {
+          phone,
+          touchFirst: matchesMedia(TOUCH_FIRST_QUERY),
+          suburbs,
+          backButton: backRef.current!,
+          onSelect: showInSight,
+        })
+        mapRef.current = map
+        if (failedBefore) clearFailedNote()
+        resume(map)
+      } catch (error) {
+        if (!cancelled) failLoading(error)
       }
     }
 
     void start()
     return () => {
       cancelled = true
-      liveMap?.remove()
-      setMarkElement(null)
+      if (!map) return
+      rememberFocus(bay)
+      mapRef.current = null
+      map.remove()
     }
-  }, [activated])
+  }, [phone, suburbs, attempt])
 
   function showMap() {
-    const frame = frameRef.current
-    const mark = previewMarkRef.current
-    if (activated || !frame || !mark) return
-    pinOffsetRef.current = tipOffset(frame, mark)
-    // Focus follows into the map when the button held it: after a keypress,
-    // and after a mouse click in Chrome. Where a click leaves the button
-    // unfocused, as in Safari, focus stays where it was.
-    focusMapRef.current = frame.contains(document.activeElement)
-    setPhase('loading')
+    if (mapRef.current) {
+      openMap(mapRef.current)
+      return
+    }
+    changePhase('starting')
+    if (loadFailedRef.current) setAttempt((count) => count + 1)
   }
 
-  const showsPreview = phase !== 'live'
+  function pressSuburb(name: string) {
+    showInSight(selection === name ? null : name)
+  }
+
+  function pressBusiness() {
+    const opening = selection !== BUSINESS
+    showInSight(opening ? BUSINESS : null)
+    if (!opening) return
+    owedFocusRef.current = 'note'
+    if (mapRef.current) payOwedFocus()
+  }
+
+  function backToBay() {
+    const entry = findIn(printRef.current, '.wz-map-key [aria-pressed="true"]')
+    select(null)
+    const target = entry?.closest('[hidden]')
+      ? findIn(printRef.current, '.wz-key-more')
+      : entry
+    target?.focus()
+  }
+
+  function leaveOnEscape(event: KeyboardEvent) {
+    if (event.key === 'Escape' && selection) backToBay()
+  }
+
+  const live = phase === 'live'
   const failed = phase === 'failed'
+  const status = mapStatus(selection, { suburbs, phone })
+  const regionProps = live
+    ? {
+        role: 'region',
+        'aria-label': phone ? mapCopy.regionLabelPhone : mapCopy.regionLabel,
+      }
+    : {}
 
   return (
-    <figure className="wz-map-print wz-pin wz-pin-print">
-      <div className="wz-map-frame" ref={frameRef}>
-        {showsPreview && (
-          <>
-            <picture>
-              <source type="image/avif" srcSet={`${MAP_IMAGE_BASE}.avif`} />
-              <img
-                className="wz-map-preview"
-                src={`${MAP_IMAGE_BASE}.webp`}
-                alt=""
-                width={MAP_IMAGE_WIDTH}
-                height={MAP_IMAGE_HEIGHT}
-                loading="lazy"
-                decoding="async"
-              />
-            </picture>
-            <div className="wz-map-mark" ref={previewMarkRef}>
-              <MapMark />
-            </div>
-          </>
-        )}
-        {activated && (
-          <div
-            ref={liveRef}
-            className="wz-map-live"
-            role="region"
-            aria-label={contactFacts.mapRegionLabel}
-          />
-        )}
-        {showsPreview && (
-          <div className="wz-map-show">
-            <button
-              type="button"
-              onClick={showMap}
-              aria-describedby={
-                failed ? `${FAILED_NOTE_ID} ${NOTE_ID}` : NOTE_ID
-              }
-            >
-              {contactFacts.mapShowLabel}
-            </button>
-            {failed && (
-              <p className="wz-map-failed" id={FAILED_NOTE_ID} role="alert">
-                {contactFacts.mapFailedNote}
-              </p>
-            )}
-            <p id={NOTE_ID}>{contactFacts.mapShowNote}</p>
-          </div>
-        )}
-        {markElement &&
-          createPortal(
-            <MapMark pinLabel={contactFacts.mapPinLabel} />,
-            markElement,
-          )}
+    <figure
+      className="wz-map-print wz-pin wz-pin-print"
+      ref={printRef}
+      onKeyDown={leaveOnEscape}
+    >
+      <div className="wz-map-head">
+        <h3 className="wz-map-title">{mapCopy.title}</h3>
+        <p className="wz-map-lead">{mapLead(suburbs)}</p>
       </div>
-      <figcaption>
-        <span>{contactFacts.mapCaption}</span>
+      <div className="wz-map-frame">
+        <div
+          className="wz-map-bay"
+          ref={bayRef}
+          tabIndex={live ? 0 : -1}
+          {...regionProps}
+        />
+      </div>
+      <div className="wz-map-show">
+        {!live && (
+          <button
+            type="button"
+            className="wz-map-open"
+            ref={showRef}
+            onClick={showMap}
+            aria-describedby={failed ? `${FAILED_NOTE_ID} ${NOTE_ID}` : NOTE_ID}
+          >
+            {mapCopy.showLabel}
+          </button>
+        )}
+        <button
+          type="button"
+          className="wz-map-back"
+          ref={backRef}
+          hidden={selection === null}
+          onClick={backToBay}
+        >
+          {mapCopy.backLabel}
+        </button>
+        {failed && (
+          <p className="wz-map-failed" id={FAILED_NOTE_ID} role="alert">
+            {mapCopy.failedBefore}
+            <a href={contactFacts.directionsUrl} target="_blank" rel="noopener">
+              {mapCopy.failedLink}
+            </a>
+            {mapCopy.failedAfter}
+          </p>
+        )}
+        <p
+          className="wz-map-hint"
+          id={NOTE_ID}
+          data-live={live ? '' : undefined}
+        >
+          {live ? mapCopy.liveNote : mapCopy.showNote}
+        </p>
+      </div>
+      <SuburbKey
+        suburbs={suburbs}
+        selection={selection}
+        onPressSuburb={pressSuburb}
+        onPressBusiness={pressBusiness}
+      />
+      <p className="wz-map-status" aria-live="polite">
+        {status.name && (
+          <span className="wz-map-status-name">{status.name}</span>
+        )}
+        {status.text}
+      </p>
+      <figcaption className="wz-map-caption">
         <a
           className="wz-voice"
-          href={contactFacts.mapAttributionUrl}
+          href={contactFacts.directionsUrl}
           target="_blank"
           rel="noopener"
         >
-          {contactFacts.mapAttribution}
+          {contactFacts.mapTag}
         </a>
+        <span className="wz-map-osm-credit">
+          {mapCopy.osmCreditLead}
+          <a
+            className="wz-voice"
+            href={contactFacts.mapAttributionUrl}
+            target="_blank"
+            rel="noopener"
+          >
+            {contactFacts.mapAttribution}
+          </a>
+        </span>
+        <span
+          className="wz-map-edge-credit"
+          hidden={!suburbs.some((suburb) => suburb.edgeArea)}
+        >
+          {mapCopy.edgeCredit}
+        </span>
       </figcaption>
     </figure>
   )

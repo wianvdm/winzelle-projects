@@ -157,6 +157,21 @@ const STATE_MEASUREMENTS = [
     sizes: [1280, 1440, 390],
     gates: ['G5', 'G6', 'G10'],
   },
+  {
+    state: 'map-suburb',
+    sizes: [1280, 1440, 390],
+    gates: ['G5', 'G6', 'G10'],
+  },
+  {
+    state: 'map-business',
+    sizes: [1280, 1440, 390],
+    gates: ['G4', 'G5', 'G6', 'G10'],
+  },
+  {
+    state: 'map-key-expanded',
+    sizes: [390],
+    gates: ['G5', 'G10'],
+  },
   { state: 'slip-chosen', sizes: [1280, 1440, 390], gates: ['G5', 'G10'] },
   {
     state: 'site-note-open',
@@ -1086,10 +1101,39 @@ function g10(parts, survey) {
   return requireStates(result, states)
 }
 
+// What the live map must still draw over the tiles, by the reading that says
+// so. A reading that is not there fails its rule.
+const LIVE_OVERLAY_RULES = [
+  [(seen) => seen?.tilesLoaded > 0, 'no tile is left under the overlays'],
+  [(seen) => seen?.outline === true, "Central's outline is not drawn"],
+  [
+    (seen) => seen?.aboveTiles === true,
+    "Central's outline is not above the tile pane",
+  ],
+  [
+    (seen) => seen?.noteInFrame === true,
+    "Central's photo note is not pinned inside the map frame",
+  ],
+]
+
+function liveMapFailures(map) {
+  const base =
+    map.drawnBase === 0
+      ? []
+      : [
+          `the drawn base is not gone from the live map (elements left: ${map.drawnBase ?? 'not read'})`,
+        ]
+  const overlays = LIVE_OVERLAY_RULES.filter(
+    ([holds]) => !holds(map.overlays),
+  ).map(([, text]) => `after pressing Central on the live map, ${text}`)
+  return [...base, ...overlays]
+}
+
 // The map phase (#100). Once the contact section is on the page, its map
 // must offer "Show the map", pressing it must load at least one tile, and one
 // press of zoom-in must replace those tiles with the next level's, which runs
-// the tile-removal path under the real CSP.
+// the tile-removal path under the real CSP. The tiles then stand in for the
+// drawn base, and a suburb's overlays stay on them (#144).
 function mapActivationFailures(map, survey) {
   if (!survey?.sections?.contact || !map) return []
   if (!map.found)
@@ -1106,7 +1150,7 @@ function mapActivationFailures(map, survey) {
     return [
       `zoom-in did not settle on the next level's tiles (zoom ${map.zoom} to ${map.zoomIn.zoom ?? 'mixed'})`,
     ]
-  return []
+  return liveMapFailures(map)
 }
 
 // answeredTiles holds the tile requests the probe fulfilled with its stub.
