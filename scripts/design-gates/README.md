@@ -196,8 +196,8 @@ Statuses: `pass` means every executed rule passed; `fail` means a measured
 rule failed; `manual` means nothing failed but a person must inspect an item;
 `skipped` means the page has none of the gate's subject, never that it passed;
 `unknown` means the check could not run or a discovered step failed. A verdict
-module with no parts is absent, which is how G19 and G20 stay out of the report
-until their steps land. `gateOutcome` and `--expect-complete` include discovered
+module with no parts is absent, which keeps a gate out of the report until its
+steps land. `gateOutcome` and `--expect-complete` include discovered
 gates.
 
 Every discovered state is logged at every declared size in `probe.json`'s
@@ -212,11 +212,11 @@ succeeds.
 | G16          | Pins [PIN]                        | #135                         | Executed                                                |
 | G17          | Board contrast [B4]               | #134                         | Planned                                                 |
 | G18          | Signs of use [B3]                 | #149                         | Planned                                                 |
-| G19          | One moving thing [R4-5, R4-6]     | steps #139, #140, #141, #143 | Verdict only                                            |
-| G20          | Overlap [R4-9]                    | steps #143, #144, #145, #148 | Verdict only                                            |
+| G19          | One moving thing [R4-5, R4-6]     | steps #139, #140, #141, #143 | `g19-fold` (#143) executed; #139, #140, #141 planned    |
+| G20          | Overlap [R4-9]                    | steps #143, #144, #145, #148 | `g20-contact` (#143) executed; #144, #145, #148 planned |
 | G21          | Phone first screen [R4-1]         | #138                         | Planned                                                 |
 | G22          | Docket in the first screen [R4-2] | #145                         | Planned                                                 |
-| G23          | Escape order [R4-4]               | #143                         | Planned                                                 |
+| G23          | Escape order [R4-4]               | #143                         | Executed                                                |
 | G24          | Site note [SN]                    | #146                         | Planned                                                 |
 | G25          | Suburb key [KEY]                  | #144                         | Planned                                                 |
 | G7 scenarios | Message scenarios [R4-8]          | #136, #139, #145, #148       | general-links (#136) executed; #139, #145, #148 planned |
@@ -356,10 +356,11 @@ gate, so they are checked in the run outcome rather than under a gate id.
 - `inpage.js`: base measurements evaluated inside the page
   (`window.__probe`), shared helpers and `extend`.
 - `inpage/`: sorted in-page extensions; ships `motion.js` and `overlap.js`.
-- `states/`: state-driver definitions; ships `load`, `lightbox-first` and
-  `work-filtered` at 1280, 1440 and 390.
-- `gates/`: discovered verdict modules and their tests; ships G19 and G20.
-- `steps/`: discovered probe steps; ships G12's structure run at 1440 and 390.
+- `states/`: state-driver definitions; ships `load`, `lightbox-first`,
+  `work-filtered` and `job-note-open` at 1280, 1440 and 390.
+- `gates/`: discovered verdict modules and their tests; ships G16, G19, G20 and G23.
+- `steps/`: discovered probe steps; ships G12's structure run at 1440 and 390, and the
+  G16, G19, G20 and G23 steps.
 - `g7/`: discovered WhatsApp message scenarios; ships `general-links` (hero,
   sticky bar and contact card carry one message at load and after each tile).
 - `lib/`: Node-side motion-budget and rotated-overlap measurements and tests.

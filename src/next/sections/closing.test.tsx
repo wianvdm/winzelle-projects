@@ -155,10 +155,16 @@ describe('ContactCard', () => {
     expect(
       [...(board?.children ?? [])].map((child) => child.className),
     ).toEqual([
-      'wz-card wz-pin',
+      'wz-contact-stack',
+      'wz-fold-body wz-steps-body',
       'wz-map-print wz-pin wz-pin-print',
       'wz-form wz-pin',
     ])
+    expect(
+      [...(board?.firstElementChild?.children ?? [])].map(
+        (child) => child.className,
+      ),
+    ).toEqual(['wz-card wz-pin', 'wz-fold wz-job-note wz-pin wz-pin-small'])
     expect(screen.getByRole('button', { name: 'Show the map' })).toBeDefined()
     expect(document.querySelector('.leaflet-container')).toBeNull()
   })

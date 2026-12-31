@@ -63,20 +63,26 @@
   padding-bottom: 72px;
 }
 
-/* The card hangs over the map print (#100), which spans the first row;
-   the message form (form.css) is pinned under the card's lower-right
-   corner. */
+/* The card and the job note (job-note.css) hang over the map print (#100),
+   which spans the first row; the note's steps open in the second row, and
+   the message form (form.css) starts below them, under the card's
+   lower-right side. */
 .wz-contact-board {
   position: relative;
   display: grid;
   grid-template-columns: 28px 440px minmax(0, 1fr);
 }
 
+.wz-contact-stack {
+  position: relative;
+  z-index: 2;
+  grid-area: 1 / 2 / 2 / 3;
+  align-self: start;
+}
+
 .wz-card {
   position: relative;
   z-index: 2;
-  grid-area: 1 / 2 / 3 / 3;
-  align-self: start;
   margin-top: 44px;
   padding: 40px 36px 32px;
   background: var(--color-wz-sheet);
@@ -145,7 +151,7 @@
   grid-area: 1 / 1 / 2 / -1;
   align-self: start;
   margin: 0;
-  padding: 10px 10px 0;
+  padding: 10px 10px 4px;
   background: var(--color-wz-print-paper);
   box-shadow: var(--shadow-wz-print);
   transform: rotate(0.3deg);
@@ -416,6 +422,10 @@
     gap: 24px;
   }
 
+  .wz-contact-stack {
+    align-self: stretch;
+  }
+
   .wz-card {
     width: auto;
     margin-top: 0;
@@ -458,9 +468,14 @@
     padding-left: 2px;
   }
 
-  .wz-other a[href^='tel:'] {
+  /* The card's links are phone targets; the call link is a call action. */
+  .wz-other a {
     display: inline-flex;
     align-items: center;
+    min-height: 44px;
+  }
+
+  .wz-other a[href^='tel:'] {
     min-height: 48px;
   }
 }
