@@ -42,6 +42,8 @@ interface GateCase {
   good: unknown
   bad: unknown
   empty: unknown[]
+  // Every state the gate must measure; each is judged in a row of its own.
+  states: string[]
 }
 
 const CASES: GateCase[] = [
@@ -51,6 +53,7 @@ const CASES: GateCase[] = [
     good: { stops: [stop(), stop()] },
     bad: { stops: [stop(), stop('fail')] },
     empty: [{}, { stops: [] }, { stops: [{ isBody: true }] }],
+    states: ['film-pulled'],
   },
   {
     id: 'G5',
@@ -58,6 +61,7 @@ const CASES: GateCase[] = [
     good: { targets: [target()] },
     bad: { targets: [target('fail')] },
     empty: [{}, { targets: [] }],
+    states: ['film-pulled', 'slip-chosen'],
   },
   {
     id: 'G10',
@@ -72,18 +76,23 @@ const CASES: GateCase[] = [
         interactions: [interaction()],
       },
     ],
+    states: ['film-pulled', 'slip-chosen'],
   },
 ]
 
-const entry = (size: number, result: unknown) => ({
-  step: 'film-pulled',
-  state: 'film-pulled',
+const ROWS = CASES.flatMap((gateCase) =>
+  gateCase.states.map((state) => ({ ...gateCase, state })),
+)
+
+const entry = (size: number, result: unknown, state = 'film-pulled') => ({
+  step: state,
+  state,
   size,
   result,
 })
 
-const measured = (result: unknown, sizes = SIZES) =>
-  sizes.map((size) => entry(size, result))
+const measured = (result: unknown, sizes = SIZES, state = 'film-pulled') =>
+  sizes.map((size) => entry(size, result, state))
 
 function run({ id, own }: GateCase, bySize?: unknown[]) {
   const parts: Record<string, unknown> = { ...own }
@@ -119,34 +128,41 @@ function outcome(gateCase: GateCase, bySize: unknown[]) {
   })
 }
 
-describe.each(CASES)('$id in the state film-pulled', (gateCase) => {
-  const { good, bad, empty } = gateCase
+describe.each(ROWS)('$id in the state $state', (row) => {
+  const { good, bad, empty, state } = row
+  // The gate's other states, all good, so only this row's state is in question.
+  const rest = row.states
+    .filter((other) => other !== state)
+    .flatMap((other) => measured(good, SIZES, other))
+  const here = (result: unknown, sizes = SIZES) =>
+    measured(result, sizes, state)
+  const at = (size: number, result: unknown) => entry(size, result, state)
 
   it('passes with good entries at three sizes', () => {
-    const { gate } = run(gateCase, measured(good))
+    const { gate } = run(row, [...rest, ...here(good)])
     expect(gate.failures).toEqual([])
     expect(gate.status).toBe('pass')
-    expect(outcome(gateCase, measured(good)).ok).toBe(true)
+    expect(outcome(row, [...rest, ...here(good)]).ok).toBe(true)
   })
 
   it('keeps the result it had without bySize', () => {
-    expect(run(gateCase).gate.status).toBe('pass')
+    expect(run(row).gate.status).toBe('pass')
   })
 
   it('fails on a bad second entry of a size whose first is good', () => {
-    const { gate } = run(gateCase, [...measured(good), entry(390, bad)])
+    const { gate } = run(row, [...rest, ...here(good), at(390, bad)])
     expect(gate.status).toBe('fail')
     expect(gate.failures).toEqual([
       expect.objectContaining({
-        text: expect.stringContaining('film-pulled at 390: '),
+        text: expect.stringContaining(`${state} at 390: `),
       }),
     ])
   })
 
-  const beside = (result: unknown) => [...measured(good), entry(390, result)]
+  const beside = (result: unknown) => [...here(good), at(390, result)]
   const unmeasured: [string, unknown[]][] = [
-    ['a size is missing', measured(good, [1280, 1440])],
-    ['a result is null', [...measured(good, [1280, 1440]), entry(390, null)]],
+    ['a size is missing', here(good, [1280, 1440])],
+    ['a result is null', [...here(good, [1280, 1440]), at(390, null)]],
     ['a null result sits beside a good one', beside(null)],
     ...empty.map((result, index): [string, unknown[]] => [
       `empty result ${index} sits beside a good one`,
@@ -155,30 +171,43 @@ describe.each(CASES)('$id in the state film-pulled', (gateCase) => {
   ]
 
   it.each(unmeasured)('is unknown and not ok when %s', (_name, bySize) => {
-    const { gate } = run(gateCase, bySize)
+    const { gate } = run(row, [...rest, ...bySize])
     expect(gate.status).toBe('unknown')
-    expect(gate.summary).toContain('not measured: film-pulled at 390')
-    expect(outcome(gateCase, bySize).ok).toBe(false)
+    expect(gate.summary).toContain(`not measured: ${state} at 390`)
+    expect(outcome(row, [...rest, ...bySize]).ok).toBe(false)
   })
 
-  it('is unknown and not ok when no step ran', () => {
-    const { gate } = run(gateCase, [])
+  it('is unknown and not ok when no step ran for the state', () => {
+    const { gate } = run(row, rest)
     expect(gate.status).toBe('unknown')
     expect(gate.summary).toContain(
-      'not measured: film-pulled at 1280, film-pulled at 1440, film-pulled at 390',
+      `not measured: ${state} at 1280, ${state} at 1440, ${state} at 390`,
     )
-    expect(outcome(gateCase, []).ok).toBe(false)
+    expect(outcome(row, rest).ok).toBe(false)
   })
 
   it('stays fail when another size is missing', () => {
-    const { gate } = run(gateCase, [entry(1440, bad)])
+    const { gate } = run(row, [at(1440, bad)])
     expect(gate.status).toBe('fail')
-    expect(gate.summary).toContain('film-pulled at 390')
+    expect(gate.summary).toContain(`${state} at 390`)
   })
 })
 
 describe('what else the state entries must keep', () => {
   const [g4, g5, g10] = CASES as [GateCase, GateCase, GateCase]
+
+  it.each(CASES)(
+    '$id is unknown and not ok when no step ran at all',
+    (gateCase) => {
+      const unmeasured = gateCase.states
+        .flatMap((state) => SIZES.map((size) => `${state} at ${size}`))
+        .join(', ')
+      const { gate } = run(gateCase, [])
+      expect(gate.status).toBe('unknown')
+      expect(gate.summary).toContain(`not measured: ${unmeasured}`)
+      expect(outcome(gateCase, []).ok).toBe(false)
+    },
+  )
 
   it('names the state on a G4 manual item', () => {
     const bySize = [
@@ -250,16 +279,12 @@ describe('steps for G4, G5 and G10', () => {
     )
   })
 
-  it.each(['G4', 'G5', 'G10'])(
-    'ships the %s step for film-pulled at three sizes',
-    async (gate) => {
+  it.each(ROWS.map((row) => [row.id, row.state]))(
+    'ships the %s step for %s at three sizes',
+    async (gate, state) => {
       const found = await discover()
       expect(found.steps).toContainEqual(
-        expect.objectContaining({
-          gate,
-          sizes: SIZES,
-          states: ['film-pulled'],
-        }),
+        expect.objectContaining({ gate, sizes: SIZES, states: [state] }),
       )
     },
   )

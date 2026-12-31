@@ -20,6 +20,7 @@ import {
 } from './ExplorerSheet.tsx'
 import { Grain } from './OpeningScreen.tsx'
 import { REVEAL_CLEARANCE_PX, STICKY_CLEARANCE_PX } from './StickyBar.tsx'
+import { SymptomSlips } from './SymptomSlips.tsx'
 // The shared board styles first, so this section's rules override them.
 import '../next.css'
 import './trades.css'
@@ -104,6 +105,7 @@ function TradeTile({ trade, open }: { trade: Trade; open: boolean }) {
  */
 export function TradeBoard() {
   const pickState = usePickState()
+  const pressSlip = useSlipPress()
   return (
     <section id={WHAT_SECTION_ID} aria-labelledby="wz-what-title">
       <div className="wz-wrap wz-needs">
@@ -112,6 +114,7 @@ export function TradeBoard() {
             {whatNeedsDoing.heading}
           </h2>
           <p className="wz-tray-how">{whatNeedsDoing.helperLine}</p>
+          <SymptomSlips onPress={pressSlip} />
           <div className="wz-tiles" role="group" aria-label={TILES_LABEL}>
             {trades.map((trade) => (
               <TradeTile

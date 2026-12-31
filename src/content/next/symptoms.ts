@@ -14,6 +14,17 @@ export interface Symptom {
   message: string
 }
 
+/** What the tray says around the slips; the trade's label goes between
+ * openedBefore and openedAfter. */
+export const slipsCopy = {
+  slipsLead: 'Or start from what you see:',
+  tilesLead: 'Or pick the kind of work:',
+  noneChosen:
+    'Pick what you see: your WhatsApp message says it, and the kind of work that covers it opens.',
+  openedBefore: 'Opened ',
+  openedAfter: '. Press the slip again to let it go; the work stays open.',
+}
+
 export const symptoms: Symptom[] = [
   {
     id: 'water',
