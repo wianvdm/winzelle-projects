@@ -48,7 +48,8 @@ const MEASURED = [
   ...PARTS.map((part) => part.selector),
   ...Object.values(REFLOWING),
 ]
-const BOXES = `(() => Object.fromEntries(${JSON.stringify(MEASURED)}.map(
+const MEASURED_LIST = MEASURED.map((selector) => `'${selector}'`).join()
+const BOXES = `(() => Object.fromEntries([${MEASURED_LIST}].map(
   (selector) => [selector, [...document.querySelectorAll(selector)].map((element) => {
     const { left, top, width, height } = element.getBoundingClientRect()
     return { x: left + scrollX, y: top + scrollY, w: width, h: height }
