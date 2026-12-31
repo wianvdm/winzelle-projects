@@ -37,6 +37,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  Reflect.deleteProperty(Element.prototype, 'getAnimations')
+  Reflect.deleteProperty(document, 'timeline')
 })
 
 function renderBoard() {
@@ -301,6 +303,40 @@ describe('Scrolling after a tile press', () => {
       top: -272,
       behavior: 'auto',
     })
+  })
+})
+
+/** jsdom has neither animations nor a timeline; one animation stands in. */
+function stubLanding(pressTime: number) {
+  const animation = { startTime: null as number | null }
+  const getAnimations = vi.fn(() => [animation])
+  Object.defineProperty(Element.prototype, 'getAnimations', {
+    configurable: true,
+    value: getAnimations,
+  })
+  Object.defineProperty(document, 'timeline', {
+    configurable: true,
+    value: { currentTime: pressTime },
+  })
+  return { animation, getAnimations }
+}
+
+describe('Landing after a tile press', () => {
+  it("starts the new drawing's landing at the press, not at a second one", () => {
+    renderBoard()
+    const { animation, getAnimations } = stubLanding(1234)
+
+    fireEvent.click(tile('Roofs'))
+
+    expect(animation.startTime).toBe(1234)
+    expect(getAnimations.mock.contexts).toEqual([
+      panel().querySelector('.wz-landing'),
+    ])
+    animation.startTime = null
+
+    fireEvent.click(tile('Roofs'))
+
+    expect(animation.startTime).toBeNull()
   })
 })
 

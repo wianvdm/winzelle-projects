@@ -87,6 +87,8 @@ function TradeTile({ trade, open }: { trade: Trade; open: boolean }) {
   const pickTrade = (event: MouseEvent<HTMLButtonElement>) => {
     // The sheet must show the new trade before its position is measured.
     flushSync(() => pick(trade.id))
+    // A second press while the drawing still lands must not start it over.
+    if (!open) startLandingAtPress()
     revealPanel(event.currentTarget)
   }
   return (
