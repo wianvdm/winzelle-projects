@@ -420,6 +420,11 @@ html:has(.wz-lightbox[open]) {
   overflow: hidden;
 }
 
+/* Else body scrolls on its own and the sticky tags at the sheet's foot move. */
+html:has(.wz-lightbox[open]) body {
+  overflow-x: visible;
+}
+
 /* The gutters of the sheet let a click through to the wash. */
 .wz-lb-sheet {
   position: relative;
