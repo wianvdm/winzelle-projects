@@ -140,6 +140,8 @@
    asks for the live one (src/next/map/ContactMap.tsx) ===== */
 
 .wz-map-print {
+  /* Holds its own pin, which would otherwise hang on the board. */
+  position: relative;
   grid-area: 1 / 1 / 2 / -1;
   align-self: start;
   margin: 0;

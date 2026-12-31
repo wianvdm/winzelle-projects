@@ -88,13 +88,6 @@
   --r: -0.6deg;
 }
 
-.wz-tile.wz-pin::before {
-  top: -6px;
-  left: calc(50% - 6px);
-  width: 12px;
-  height: 12px;
-}
-
 /* The tray sets the crop's height; the drawing keeps its aspect inside it. */
 .wz-tile .wz-drawing-tile {
   height: 54px;
@@ -211,10 +204,6 @@
   background: var(--color-wz-sheet);
   border: var(--wz-ink-line);
   box-shadow: var(--shadow-wz-sheet);
-}
-
-.wz-explorer.wz-pin::before {
-  left: 72%;
 }
 
 .wz-panel-head {
