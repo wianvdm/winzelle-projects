@@ -9,9 +9,10 @@ import {
 import { EMAIL_HREF } from './ContactCard.tsx'
 import { PHONE_HREF } from './Header.tsx'
 import './closing.css'
+import './footer-head.css'
 
 const LOGO_SRC = '/content/images/winzelle-logo.jpg'
-const LOGO_SIZE = 60
+const LOGO_SIZE = 84
 const PAGE_LINKS_LABEL_ID = 'wz-ft-nav'
 const TOP_OF_PAGE_HREF = '#'
 
@@ -23,27 +24,36 @@ export function Footer() {
   return (
     <footer className="wz-ft">
       <div className="wz-wrap">
-        <div className="wz-ft-grid">
-          <div className="wz-ft-firm">
-            <img
-              className="wz-ft-logo"
-              src={LOGO_SRC}
-              alt=""
-              width={LOGO_SIZE}
-              height={LOGO_SIZE}
-            />
-            <div>
-              <p className="wz-ft-name">{companyName}</p>
-              <p className="wz-ft-claims">
-                {footer.claims.map((claim, index) => (
-                  <Fragment key={claim}>
-                    {index > 0 && ' '}
-                    <span className="wz-nowrap">{claim}</span>
-                  </Fragment>
-                ))}
-              </p>
-            </div>
+        <div className="wz-ft-head">
+          <img
+            className="wz-ft-logo"
+            src={LOGO_SRC}
+            alt=""
+            width={LOGO_SIZE}
+            height={LOGO_SIZE}
+          />
+          <div className="wz-ft-lettering">
+            <p className="wz-voice wz-ft-by">{footer.byLine}</p>
+            <p className="wz-voice wz-ft-name">{companyName}</p>
+            <p className="wz-ft-claims">
+              {footer.claims.map((claim, index) => (
+                <Fragment key={claim}>
+                  {index > 0 && ' '}
+                  <span className="wz-nowrap">{claim}</span>
+                </Fragment>
+              ))}
+            </p>
           </div>
+          <p className="wz-ft-dial">
+            <span className="wz-voice wz-ft-dial-label">
+              {footer.phoneLabel}
+            </span>
+            <a className="wz-voice wz-ft-phone" href={PHONE_HREF}>
+              {contactFacts.phoneDisplay}
+            </a>
+          </p>
+        </div>
+        <div className="wz-ft-grid">
           <dl className="wz-ft-fields">
             <dt className="wz-voice">{footer.addressLabel}</dt>
             <dd className="wz-ft-text">{contactFacts.address}</dd>
@@ -51,12 +61,6 @@ export function Footer() {
             <dd className="wz-ft-text">{contactFacts.serviceArea}</dd>
           </dl>
           <dl className="wz-ft-fields">
-            <dt className="wz-voice">{footer.phoneLabel}</dt>
-            <dd>
-              <a className="wz-voice" href={PHONE_HREF}>
-                {contactFacts.phoneDisplay}
-              </a>
-            </dd>
             <dt className="wz-voice">{footer.emailLabel}</dt>
             <dd>
               <a href={EMAIL_HREF}>{contactFacts.email}</a>

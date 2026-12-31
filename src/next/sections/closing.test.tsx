@@ -181,8 +181,8 @@ describe('Footer', () => {
     const logo = container.querySelector('.wz-ft-logo')
     expect(logo?.getAttribute('src')).toBe('/content/images/winzelle-logo.jpg')
     expect(logo?.getAttribute('alt')).toBe('')
-    expect(logo?.getAttribute('width')).toBe('60')
-    expect(logo?.getAttribute('height')).toBe('60')
+    expect(logo?.getAttribute('width')).toBe('84')
+    expect(logo?.getAttribute('height')).toBe('84')
     expect(within(footer).getByText('Winzelle Projects')).toBeDefined()
 
     const claims = footer.querySelector('.wz-ft-claims')
@@ -214,8 +214,6 @@ describe('Footer', () => {
         ['DD', SERVICE_AREA],
       ],
       [
-        ['DT', 'Phone'],
-        ['DD', '082 878 1557'],
         ['DT', 'Email'],
         ['DD', 'info@winzelle.co.za'],
         ['DT', 'Facebook'],
@@ -278,7 +276,7 @@ describe('closing.css', () => {
     expect(phoneRules).toMatch(
       /\.wz-ft-fields \{\s+display: grid;\s+grid-template-columns: 84px minmax\(0, 1fr\);/,
     )
-    expect(phoneRules).toMatch(/\.wz-ft-fields a \{\s+min-height: 48px;/)
+    expect(phoneRules).toMatch(/\.wz-ft-fields a \{\s+min-height: 44px;/)
     expect(phoneRules).toMatch(
       /\.wz-ft-list a,\s+\.wz-ft-base a \{\s+min-height: 44px;/,
     )
