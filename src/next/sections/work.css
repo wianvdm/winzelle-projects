@@ -266,12 +266,15 @@
 
 /* Width, tilt and drop on the board; aspect and crop (spec S4 table). A traced
    print's key makes its row tall, so a traced print stands wide for its key and
-   the plain print beside it stands larger, to leave no bare board. */
+   the plain print beside it stands larger, to leave no bare board. --lb-w is the
+   lightbox print: less its 24px of paper, the cropped photo never passes its
+   natural width or height. */
 .wz-work-waterproof-roof {
   --w: 324px;
   --r: 1.2deg;
   --ar: 16 / 9;
   --op: 50% 50%;
+  --lb-w: 744px;
 }
 .wz-work-kitchenette-l {
   --w: 292px;
@@ -279,12 +282,14 @@
   --dy: 14px;
   --ar: 4 / 3;
   --op: 50% 50%;
+  --lb-w: 550px;
 }
 .wz-work-roof-ridge-sealed {
   --w: 269px;
   --r: 1.8deg;
   --ar: 3 / 4;
   --op: 50% 50%;
+  --lb-w: 283px;
 }
 .wz-work-wall-facebrick {
   --w: 306px;
@@ -292,6 +297,7 @@
   --dy: 4px;
   --ar: 3 / 2;
   --op: 50% 0%;
+  --lb-w: 744px;
 }
 .wz-work-paving-forecourt {
   --w: 316px;
@@ -299,6 +305,7 @@
   --dy: 6px;
   --ar: 16 / 9;
   --op: 50% 30%;
+  --lb-w: 744px;
 }
 .wz-work-bathroom-basin {
   --w: 400px;
@@ -306,12 +313,14 @@
   --dy: 16px;
   --ar: 16 / 9;
   --op: 40% 50%;
+  --lb-w: 700px;
 }
 .wz-work-scaffolding-facade {
   --w: 240px;
   --r: 0.8deg;
   --ar: 4 / 3;
   --op: 62% 40%;
+  --lb-w: 620px;
 }
 .wz-work-waterproof-curve {
   --w: 230px;
@@ -319,6 +328,7 @@
   --dy: 8px;
   --ar: 4 / 3;
   --op: 50% 50%;
+  --lb-w: 604px;
 }
 .wz-work-kitchenette-sink {
   --w: 225px;
@@ -326,12 +336,14 @@
   --dy: 12px;
   --ar: 4 / 3;
   --op: 50% 50%;
+  --lb-w: 557px;
 }
 .wz-work-roof-verge-paint {
   --w: 306px;
   --r: 1.6deg;
   --ar: 8 / 5;
   --op: 50% 0%;
+  --lb-w: 600px;
 }
 .wz-work-paving-kerb {
   --w: 320px;
@@ -339,18 +351,21 @@
   --dy: 10px;
   --ar: 1 / 1;
   --op: 50% 0%;
+  --lb-w: 520px;
 }
 .wz-work-bathroom-bath {
   --w: 260px;
   --r: -0.9deg;
   --ar: 16 / 9;
   --op: 50% 50%;
+  --lb-w: 700px;
 }
 .wz-work-ceiling-fan {
   --w: 250px;
   --r: 0.9deg;
   --ar: 4 / 3;
   --op: 50% 40%;
+  --lb-w: 553px;
 }
 .wz-work-waterproof-wall {
   --w: 200px;
@@ -358,20 +373,42 @@
   --dy: 6px;
   --ar: 4 / 3;
   --op: 50% 50%;
+  --lb-w: 607px;
 }
 
-/* ===== Lightbox: one print at a time over a dark wash ===== */
+/* ===== Lightbox: the pinned print and paper tabs on a light steel wash ===== */
 .wz-lightbox {
+  position: fixed;
+  z-index: 60;
+  inset: 0;
   width: 100%;
   max-width: 100%;
   height: 100%;
   max-height: 100%;
   margin: 0;
-  padding: 0;
-  color: #ffffff;
-  background: rgba(10, 26, 40, 0.9);
-  border: 0;
+  padding: 40px 48px;
+  overflow-y: auto;
   overscroll-behavior: contain;
+  color: var(--color-wz-navy);
+  background: rgba(185, 205, 219, 0.72);
+  border: 0;
+}
+
+/* Flex on [open] alone: on the closed dialog it would show it. */
+.wz-lightbox[open] {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  animation: wz-lb-in 180ms ease-out;
+}
+
+@keyframes wz-lb-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 .wz-lightbox::backdrop {
@@ -383,24 +420,151 @@ html:has(.wz-lightbox[open]) {
   overflow: hidden;
 }
 
-.wz-lightbox :focus-visible {
-  outline-color: #ffffff;
+/* The gutters of the sheet let a click through to the wash. */
+.wz-lb-sheet {
+  position: relative;
+  width: min(100%, 1040px);
+  margin: auto 0;
+  pointer-events: none;
 }
 
-.wz-lb-inner {
+.wz-lb-tab,
+.wz-lb-print,
+.wz-lb-count {
+  pointer-events: auto;
+}
+
+.wz-lb-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 12px;
+}
+
+.wz-lb-viewer {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
   gap: 14px;
-  height: 100%;
-  padding: 24px 80px;
-  touch-action: pan-y;
 }
 
+.wz-lb-deck {
+  display: grid;
+  grid-template-columns: 98px minmax(0, 1fr) 98px;
+  align-items: center;
+  justify-content: center;
+  gap: 16px 22px;
+  width: 100%;
+}
+
+/* The paper tab: tag paper on a navy edge, punched with a hole. */
+.wz-lb-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 98px;
+  min-height: 48px;
+  padding: 0;
+  color: var(--color-wz-navy);
+  cursor: pointer;
+  background: none;
+  border: 0;
+  filter: drop-shadow(0 1px 1px rgba(16, 38, 58, 0.18))
+    drop-shadow(2px 4px 4px rgba(16, 38, 58, 0.16));
+  transition: transform 140ms ease;
+}
+
+.wz-lb-tab[hidden] {
+  display: none;
+}
+
+@media (hover: hover) {
+  .wz-lb-tab:hover {
+    transform: translateY(-2px);
+  }
+}
+
+/* The river ring drops under 3:1 where dark page content shows through the
+   wash; navy holds on it. */
+.wz-lightbox .wz-lb-tab:focus-visible {
+  outline-color: var(--color-wz-navy);
+}
+
+.wz-lb-tab-shape {
+  position: absolute;
+  inset: 0;
+  background: var(--color-wz-navy);
+  clip-path: polygon(14px 0, 100% 0, 100% 100%, 14px 100%, 0 50%);
+}
+
+.wz-lb-tab-shape::after {
+  content: '';
+  position: absolute;
+  inset: 1.5px;
+  background: var(--color-wz-tag-paper);
+  clip-path: polygon(13.4px 0, 100% 0, 100% 100%, 13.4px 100%, 0 50%);
+}
+
+.wz-lb-tab-right .wz-lb-tab-shape {
+  clip-path: polygon(
+    0 0,
+    calc(100% - 14px) 0,
+    100% 50%,
+    calc(100% - 14px) 100%,
+    0 100%
+  );
+}
+
+.wz-lb-tab-right .wz-lb-tab-shape::after {
+  clip-path: polygon(
+    0 0,
+    calc(100% - 13.4px) 0,
+    100% 50%,
+    calc(100% - 13.4px) 100%,
+    0 100%
+  );
+}
+
+.wz-lb-tab-hole {
+  position: absolute;
+  z-index: 2;
+  top: calc(50% - 4px);
+  right: 10px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-wz-field);
+  box-shadow: inset 0 0 0 1px var(--color-wz-steel);
+}
+
+.wz-lb-tab-right .wz-lb-tab-hole {
+  right: auto;
+  left: 10px;
+}
+
+.wz-lb-tab-label {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 8px 26px 8px 20px;
+  font: 500 var(--text-wz-1) / 1.2 var(--font-wz-voice);
+  letter-spacing: 0.04em;
+}
+
+.wz-lb-tab-right .wz-lb-tab-label {
+  padding: 8px 20px 8px 26px;
+}
+
+/* Positioned, so its pin sits on its top edge. */
 .wz-lb-print {
-  width: fit-content;
-  padding: 10px 10px 0;
+  position: relative;
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: center;
+  width: min(100%, var(--lb-w, 720px));
+  padding: 12px 12px 0;
   color: var(--color-wz-navy);
   background: var(--color-wz-print-paper);
   box-shadow: var(--shadow-wz-raised);
@@ -408,7 +572,9 @@ html:has(.wz-lightbox[open]) {
 
 .wz-lb-photo {
   position: relative;
+  width: 100%;
   overflow: hidden;
+  aspect-ratio: var(--ar, 16 / 9);
   background: var(--color-wz-mist);
 }
 
@@ -419,19 +585,16 @@ html:has(.wz-lightbox[open]) {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: var(--op, 50% 0%);
+  object-position: var(--op, 50% 50%);
 }
 
-/* The caption never widens the print: it takes the photo's width and wraps
-   under it. */
 .wz-lb-caption {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px 24px;
-  width: 0;
-  min-width: 100%;
+  gap: 10px 20px;
+  width: 100%;
   padding: 10px 2px 12px;
   font-size: var(--text-wz-1);
 }
@@ -442,50 +605,36 @@ html:has(.wz-lightbox[open]) {
   font-size: var(--text-wz-1);
 }
 
-.wz-lb-btn {
-  position: absolute;
-  display: grid;
-  place-items: center;
-  width: 52px;
-  height: 52px;
-  padding: 0;
-  color: #ffffff;
-  font-size: var(--text-wz-3);
-  cursor: pointer;
-  background: rgba(255, 255, 255, 0.12);
-  border: 1.5px solid rgba(255, 255, 255, 0.7);
-  border-radius: 50%;
+.wz-lb-caption .wz-fb-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 4px 2px;
+  color: var(--color-wz-navy);
 }
 
-.wz-lb-btn[hidden] {
+/* A tag-paper slip keeps the count readable whatever shows through the wash. */
+.wz-lb-count {
+  margin: 0;
+  padding: 4px 14px;
+  font-size: var(--text-wz-1);
+  background: var(--color-wz-tag-paper);
+  border: var(--wz-hairline);
+  box-shadow: var(--shadow-wz-note);
+}
+
+.wz-lb-count:empty {
   display: none;
 }
 
-@media (hover: hover) {
-  .wz-lb-btn:hover {
-    background: rgba(255, 255, 255, 0.24);
+@media (prefers-reduced-motion: reduce) {
+  .wz-lightbox[open] {
+    animation: none;
   }
-}
 
-.wz-lb-close {
-  top: 20px;
-  right: 20px;
-}
-
-.wz-lb-prev {
-  top: calc(50% - 26px);
-  left: 16px;
-}
-
-.wz-lb-next {
-  top: calc(50% - 26px);
-  right: 16px;
-}
-
-.wz-lb-count {
-  margin: 0;
-  color: #dfe8ef;
-  font-size: var(--text-wz-1);
+  .wz-lb-tab {
+    transition: none;
+  }
 }
 
 /* A wide screen's side margin would add to the board beside each row: the
@@ -541,17 +690,54 @@ html:has(.wz-lightbox[open]) {
     transform: none;
   }
 
-  .wz-lb-inner {
-    padding: 70px 12px 24px;
+  .wz-lightbox {
+    padding: 16px 10px;
   }
 
-  .wz-lb-prev,
+  .wz-lb-deck {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 28px 12px;
+  }
+
+  /* One photo box for every photo, each fitted whole on the print paper, so
+     Close, Prev, Next and the count keep one place while a thumb pages. */
+  .wz-lb-print {
+    grid-column: 1 / -1;
+    width: 100%;
+    padding: 10px 10px 0;
+    touch-action: pan-y;
+  }
+
+  .wz-lb-photo {
+    aspect-ratio: 4 / 3;
+    background: var(--color-wz-print-paper);
+  }
+
+  .wz-lb-photo img {
+    object-fit: contain;
+  }
+
+  .wz-lb-prev {
+    grid-column: 1;
+    grid-row: 2;
+    justify-self: start;
+  }
+
   .wz-lb-next {
-    top: auto;
-    bottom: 16px;
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: end;
   }
 
   .wz-lb-caption .wz-whatsapp {
     min-height: 48px;
+  }
+}
+
+/* Between these widths the 4/3 box is larger than the small photos, and contain
+   would enlarge them past their source. */
+@media (min-width: 501px) and (max-width: 1099px) {
+  .wz-lb-photo img {
+    object-fit: scale-down;
   }
 }
