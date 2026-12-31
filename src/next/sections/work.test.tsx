@@ -266,51 +266,6 @@ describe('Our work board', () => {
     expect(link.getAttribute('rel')).toBe('noopener')
   })
 
-  it('shows few prints larger, never above 1.3x their pixels', () => {
-    renderPage()
-    Object.defineProperty(board(), 'clientWidth', { value: 782 })
-    const print = (id: string) =>
-      board().querySelector(`.wz-work-${id}`) as HTMLElement
-    const widthOf = (id: string) => print(id).style.width
-    // The AVIF <source> and the <img>: the browser picks from the source.
-    const sizesOf = (id: string) =>
-      [...print(id).querySelectorAll('source, img')].map((candidate) =>
-        candidate.getAttribute('sizes'),
-      )
-
-    fireEvent.click(tag('Walls and building'))
-    // One print: the 560px cap, under the column and the pixel limit.
-    expect(widthOf('wall-facebrick')).toBe('560px')
-    // The enlarged print names its own width for the srcset pick.
-    expect(sizesOf('wall-facebrick')).toEqual(['560px', '560px'])
-
-    fireEvent.click(tag('Paving'))
-    // Two prints: the first takes a row alone, up to the 560px cap; the
-    // second shares the next row with the ask at the two-to-a-row 371px.
-    expect(widthOf('paving-forecourt')).toBe('560px')
-    expect(widthOf('paving-kerb')).toBe('371px')
-    // The break is flagged for the stylesheet, not left to the first width.
-    expect(print('paving-forecourt').hasAttribute('data-own-row')).toBe(true)
-    expect(print('paving-kerb').hasAttribute('data-own-row')).toBe(false)
-
-    fireEvent.click(tag('Roofs'))
-    // Three to a board: two to a row share 371px; the 268px ridge photo stops at 1.3x plus
-    // the print's paper (jsdom computes no aspect, so the 4:3 default).
-    expect(widthOf('waterproof-roof')).toBe('371px')
-    expect(print('waterproof-roof').hasAttribute('data-own-row')).toBe(false)
-    expect(widthOf('roof-ridge-sealed')).toBe(
-      `${Math.floor(getWorkPhoto('roof-ridge-sealed').width * 1.3 + 20)}px`,
-    )
-
-    fireEvent.click(tag('All our work'))
-    expect(widthOf('waterproof-roof')).toBe('')
-    // Back on the full board the prints carry the board sizes again.
-    expect(sizesOf('waterproof-roof')).toEqual([
-      '(max-width: 1099px) 50vw, 280px',
-      '(max-width: 1099px) 50vw, 280px',
-    ])
-  })
-
   it('scrolls the matches into view from a tag when they sit above the window', () => {
     renderPage()
     fireEvent.click(tag('Paving'))

@@ -32,7 +32,7 @@ export const workPhotos: WorkPhoto[] = [
     id: 'waterproof-roof',
     width: 779,
     height: 427,
-    alt: 'A flat roof sealed with a silver coating, carried up over the parapet edge',
+    alt: 'A flat roof coated blue, with a silver-coated upstand carried up the parapet edge beside a tiled roof',
     work: 'Flat roof sealed and coated',
     suburb: 'Newton Park',
     month: 'June 2025',
