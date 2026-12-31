@@ -9,7 +9,7 @@ import { discover } from '../probe.mjs'
 
 const SIZES = [1280, 1440, 390]
 // Each gate's states as its table has them; map-key-expanded is a phone state.
-const G4_STATES = ['film-pulled', 'map-business']
+const G4_STATES = ['film-pulled', 'map-business', 'lightbox-first']
 const G5_STATES = [
   'film-pulled',
   'job-note-open',
@@ -17,12 +17,14 @@ const G5_STATES = [
   'map-business',
   'map-key-expanded',
   'slip-chosen',
+  'lightbox-first',
 ]
 const G10_STATES = [...G5_STATES, 'site-note-open']
 const G6_STATES = [
   'job-note-open',
   'map-suburb',
   'map-business',
+  'lightbox-first',
   'site-note-open',
 ]
 const SIZES_BY_STATE: Record<string, number[]> = { 'map-key-expanded': [390] }
@@ -452,6 +454,13 @@ describe.each(G6_STATES)('G6 in the state %s', (state) => {
     expect(gate.summary).toContain(`${state} at width 1920`)
   })
 
+  const cleanDialog = {
+    scrollWidth: 390,
+    clientWidth: 390,
+    left: 0,
+    parts: [{ selector: '.wz-lb-tab', text: 'Close', left: 280, right: 378 }],
+  }
+
   // A page that only answers what the step asks, to hold its widths to the
   // verdict's before the state exists on a real one.
   async function runShippedStep(open: boolean) {
@@ -468,7 +477,9 @@ describe.each(G6_STATES)('G6 in the state %s', (state) => {
         },
         call: async (name: string) =>
           name === 'reflow' ? inPage(width) : { rest: true, moving: [] },
-        evaluate: async () => open,
+        // The lightbox step also reads how wide its dialog is.
+        evaluate: async (expression: string) =>
+          expression.includes('scrollWidth') ? cleanDialog : open,
       }
       const result = await step.run(page, { size, state })
       bySize.push(reflowEntry(size, result))
@@ -541,6 +552,10 @@ describe('steps for G4, G5, G6 and G10', () => {
     ['G10', 'slip-chosen'],
     ['G6', 'site-note-open'],
     ['G10', 'site-note-open'],
+    ['G4', 'lightbox-first'],
+    ['G5', 'lightbox-first'],
+    ['G6', 'lightbox-first'],
+    ['G10', 'lightbox-first'],
   ]
 
   it.each(SHIPPED_STEPS)(

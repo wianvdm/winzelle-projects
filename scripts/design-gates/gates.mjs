@@ -174,6 +174,11 @@ const STATE_MEASUREMENTS = [
   },
   { state: 'slip-chosen', sizes: [1280, 1440, 390], gates: ['G5', 'G10'] },
   {
+    state: 'lightbox-first',
+    sizes: [1280, 1440, 390],
+    gates: ['G4', 'G5', 'G6', 'G10'],
+  },
+  {
     state: 'site-note-open',
     sizes: [1280, 1440, 390],
     gates: ['G6', 'G10'],
