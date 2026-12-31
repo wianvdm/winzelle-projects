@@ -40,6 +40,136 @@ allow-listed host is refused. Web3Forms is allow-listed outright today;
 narrowing it to submit-only belongs to #101. A request the probe itself failed
 to gate makes G11 `unknown` rather than passing unmeasured.
 
+## Adding a gate
+
+Discovery reads each directory by file name, sorted by file name. A gate lands
+as files only; no shared registry or run-order edit is needed. Missing
+directories are empty, and declarations and tests are never loaded.
+
+- `gates/gNN-slug.mjs`: default export `{ id, title, verdict(parts, survey) }`.
+  The id must match the file name and cannot replace G1-G12. `parts[id]` is an
+  array of `{ step, state, size, result }`, one entry per step run. A verdict
+  returns `status`, `summary`, `measured`, `failures` and `manual`.
+- `steps/gNN-slug[-part].mjs`: default export
+  `{ gate, sizes, states, run(page, context) }`. `states` is an array or
+  `'all'`; several steps may feed one gate.
+- `states/name.mjs`: default export `{ name, sizes, actions, ready }`.
+- `g7/name.mjs`: default export
+  `{ name, state, sizes?, expect(links, context) }`.
+- `inpage/name.js`: source evaluated after `inpage.js`, calling
+  `window.__probe.extend(name, functions)`. Existing helpers are under
+  `window.__probe.shared`; extension names must be unique.
+
+This is the worked fixture used by the discovery tests. The state:
+
+```js
+// states/alpha.mjs
+export default { name: 'alpha', sizes: [1280, 390], actions: [], ready: 'main' }
+```
+
+The verdict and step:
+
+```js
+// gates/g99-example.mjs
+export default {
+  id: 'G99',
+  title: 'Example',
+  verdict: () => ({ status: 'pass', summary: 'ok', failures: [], manual: [] }),
+}
+```
+
+```js
+// steps/g99-example.mjs
+export default {
+  gate: 'G99',
+  sizes: [1280],
+  states: ['alpha'],
+  run: async () => [],
+}
+```
+
+The optional G7 scenario and in-page extension in that fixture are:
+
+```js
+// g7/example.mjs
+export default { name: 'example', state: 'alpha', expect: () => [] }
+```
+
+```js
+// inpage/a.js
+window.__probe.extend('a', {})
+```
+
+A state action is `{ press: '<css>' }`,
+`{ press: { role, name } }`, `{ key: 'Escape' }` or `{ type: 'text' }`.
+Selector presses use the first shown match; role presses use Chrome's
+accessibility tree and exact accessible name. Both scroll into view and send
+real mouse input. Typing uses `Input.insertText` into the focused editable
+element. `ready` is a shown selector or
+`{ selector, attribute, value }`. The driver loads fresh, performs the actions,
+waits up to five seconds for ready, then requires the motion sampler to reach
+rest.
+
+Step context provides `press`, `key`, `type`, `reach`, `sampleMotion` and
+`overlapPairs`, plus `state`, `size`, `viewport` and `survey`. For example:
+
+```js
+const samples = []
+samples.push({
+  name: 'filter',
+  sample: await context.sampleMotion(
+    { press: { role: 'button', name: 'Paving' } },
+    { ms: 800 },
+  ),
+})
+await context.reach({ reducedMotion: true })
+samples.push({
+  name: 'filter reduced',
+  sample: await context.sampleMotion({
+    press: '#wz-work .wz-tag:nth-of-type(2)',
+  }),
+})
+const pairs = await context.overlapPairs([
+  { a: '.sheet', b: '.note', states: 'all', sizes: [1280, 1440, 390] },
+])
+```
+
+`sampleMotion` resolves and scrolls to a press target before sampling, then
+acts without a settling delay. `reach({ reducedMotion: true })` reloads the
+same state. G19's step result is
+`[{ name, sample, budget? }]`; G20's is the array returned by `overlapPairs`.
+A scenario receives the current WhatsApp links and a `links()` refresher, and
+returns an array of `{ selector?, text, reason? }` failures.
+
+Statuses: `pass` means every executed rule passed; `fail` means a measured
+rule failed; `manual` means nothing failed but a person must inspect an item;
+`skipped` means the page has none of the gate's subject, never that it passed;
+`unknown` means the check could not run or a discovered step failed. A verdict
+module with no parts is absent, which is how G19 and G20 stay out of the report
+until their steps land. `gateOutcome` and `--expect-complete` include discovered
+gates.
+
+Every discovered state is logged at every declared size in `probe.json`'s
+`states` array. Steps and scenarios reach their states first; the remaining
+state/size pairs are the state self-check. An unreached state makes the run
+fail with exit code 4 even when no gate uses it. Once a reach fails, that
+failure stays in the array even if a later reach of the same state and size
+succeeds.
+
+| Id           | Gate                              | Owner                        | Status       |
+| ------------ | --------------------------------- | ---------------------------- | ------------ |
+| G16          | Pins [PIN]                        | #135                         | Planned      |
+| G17          | Board contrast [B4]               | #134                         | Planned      |
+| G18          | Signs of use [B3]                 | #149                         | Planned      |
+| G19          | One moving thing [R4-5, R4-6]     | steps #139, #140, #141, #143 | Verdict only |
+| G20          | Overlap [R4-9]                    | steps #143, #144, #145, #148 | Verdict only |
+| G21          | Phone first screen [R4-1]         | #138                         | Planned      |
+| G22          | Docket in the first screen [R4-2] | #145                         | Planned      |
+| G23          | Escape order [R4-4]               | #143                         | Planned      |
+| G24          | Site note [SN]                    | #146                         | Planned      |
+| G25          | Suburb key [KEY]                  | #144                         | Planned      |
+| G7 scenarios | Message scenarios [R4-8]          | #136, #139, #145, #148       | Planned      |
+
 ## Skip semantics
 
 A gate whose subject is not on the page reports `skipped` with a reason, never
@@ -104,9 +234,10 @@ gate, so they are checked in the run outcome rather than under a gate id.
 - `3`: the served `Content-Security-Policy` does not match `dist/_headers`
   (missing or different). BLOCKED: fix the serving setup rather than switching
   servers.
-- `4`: at least one gate reported `fail` or `unknown`, screenshots are
-  missing or errored, or `--expect-complete` found a skipped gate, a
-  pending rule, a missing section or no survey.
+- `4`: at least one gate reported `fail` or `unknown`, a state did not reach
+  its ready condition or rest, screenshots are missing or errored, or
+  `--expect-complete` found a skipped gate, a pending rule, a missing section
+  or no survey.
 
 ## Output
 
@@ -137,13 +268,29 @@ gate, so they are checked in the run outcome rather than under a gate id.
 
 ## Limits
 
+- Motion samples compare rendered elements per animation frame. An element
+  that starts or stops being rendered in a frame is not motion, because it had
+  no previous box to move from. Nested movers fold into their outermost moving
+  ancestor only when that ancestor itself changed; a scrollHeight-only change
+  does not fold them into `html`. Document scrolling is recorded separately. Box changes require both
+  viewport and page coordinates to change, so ordinary and fixed elements do
+  not move merely because the document scrolls; sticky/fixed box changes are
+  ignored during that scroll. Tolerance is 0.1px.
+- Sample time zero is the first animation frame at or after the last trusted
+  pointer down/up or keydown, not the time the probe was scheduled. Without
+  input it is the first sampled frame. Frames only list movers; document
+  scrolls and frame gaps are reported separately.
+- Overlap uses four rotated corners from the untransformed fractional border
+  box and accumulated ancestor transforms. `missing` fails even at area zero,
+  so renaming a selector cannot disable a pair; `hidden` does not fail.
 - Pseudo-element backgrounds are only resolved when absolutely positioned;
   others make the item `manual`.
 - Contrast ignores `text-shadow` and ancestor opacity on backgrounds (ancestor
   opacity is applied to the text colour only).
-- The page-specific selectors `.wz-tile`, `.wz-tag` are tried first; pages that
-  rename them fall back to buttons with `aria-pressed` under the "What needs
-  doing" and "Our work" headings, and buttons wrapping an `<img>`.
+- `findFilters` reads `#wz-work .wz-tag` only, with the existing "Our work"
+  heading fallback. Phone shortcut tags that reuse `.wz-tag` therefore never
+  count as Our work filters. Tiles still try `.wz-tile` before their heading
+  fallback, and photo openers wrap an `<img>`.
 - Elements the page marks with `data-probe-ignore` are excluded from every
   check.
 
@@ -152,7 +299,15 @@ gate, so they are checked in the run outcome rather than under a gate id.
 - `serve.mjs`: wrangler dev wrapper; compares the served CSP with
   `dist/_headers`, runs the probe.
 - `probe.mjs`: run order, key and mouse input, screenshots, exit codes.
-- `inpage.js`: measurements evaluated inside the page (`window.__probe`).
+- `inpage.js`: base measurements evaluated inside the page
+  (`window.__probe`), shared helpers and `extend`.
+- `inpage/`: sorted in-page extensions; ships `motion.js` and `overlap.js`.
+- `states/`: state-driver definitions; ships `load`, `lightbox-first` and
+  `work-filtered` at 1280, 1440 and 390.
+- `gates/`: discovered verdict modules and their tests; ships G19 and G20.
+- `steps/`: discovered probe steps (empty until their owner issues land).
+- `g7/`: discovered WhatsApp message scenarios (empty until their owners land).
+- `lib/`: Node-side motion-budget and rotated-overlap measurements and tests.
 - `gates.mjs`: pass/fail/manual/skipped verdicts, the network allow-list, the
   shared viewport and reflow lists (`probe.mjs` imports them), the run
   outcome and the `--expect-complete` check (`incompleteRules`).
