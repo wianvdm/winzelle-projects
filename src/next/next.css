@@ -77,6 +77,7 @@ html:has(.wz-home) {
 }
 
 .wz-home {
+  --shadow-wz-pin: 2px 4px 3px -0.5px rgba(16, 38, 58, 0.32);
   background-attachment: fixed, fixed;
 }
 
@@ -161,11 +162,28 @@ html:has(.wz-home) {
       rgba(255, 255, 255, 0) 4px
     ),
     var(--wz-pin-colour, var(--color-wz-pin-sheet));
-  box-shadow: 3px 5px 4px -1px rgba(10, 26, 40, 0.42);
+  box-shadow: var(--shadow-wz-pin);
 }
 
 .wz-pin-print {
   --wz-pin-colour: var(--color-wz-pin-print);
+}
+
+/* Small paper takes a 12px pin. .wz-pin-small lets a later slip or note opt in
+   without editing this file. */
+.wz-tile.wz-pin::before,
+.wz-pin-small.wz-pin::before {
+  top: -6px;
+  left: calc(50% - 6px);
+  width: 12px;
+  height: 12px;
+  background:
+    radial-gradient(
+      circle at 34% 30%,
+      rgba(255, 255, 255, 0.85) 0 1.2px,
+      rgba(255, 255, 255, 0) 3px
+    ),
+    var(--wz-pin-colour, var(--color-wz-pin-sheet));
 }
 
 /* The paper grain's filter. Never display: none, which would disable it. */
