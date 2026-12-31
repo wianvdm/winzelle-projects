@@ -12,6 +12,7 @@ import { Story } from './sections/Story.tsx'
 import { TradeBoard } from './sections/TradeBoard.tsx'
 import { buildWhatsAppLink, messageFor } from './whatsapp.ts'
 import './sections/sections.css'
+import './wear.css'
 
 const SECTION_IDS = pageNavLinks.map((link) => link.href.slice(1))
 
