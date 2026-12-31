@@ -356,6 +356,7 @@ function FilmLayers({
       </g>
       <g
         ref={edgeRef}
+        className="wz-film-edge-group"
         transform={`translate(${PARKED_X} 0)`}
         aria-hidden="true"
       >
