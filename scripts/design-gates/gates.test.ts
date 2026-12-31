@@ -1,7 +1,7 @@
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import {
   classifyRequest,
@@ -11,7 +11,7 @@ import {
 } from './gates.mjs'
 import type { ProbeResult } from './gates.mjs'
 // @ts-expect-error the script ships no type declarations
-import { discover } from './probe.mjs'
+import { discover, stepContext } from './probe.mjs'
 // @ts-expect-error the script ships no type declarations
 import { headersFor, parseHeadersFile } from './serve.mjs'
 
@@ -1469,5 +1469,42 @@ describe('discover', () => {
     expect(found.inpage.map((item: { file: string }) => item.file)).toEqual(
       expect.arrayContaining(['motion.js', 'overlap.js']),
     )
+  })
+})
+
+describe("the step context's texts", () => {
+  it('reads every match in order, untrimmed, shown or not', async () => {
+    const found: Record<string, object[]> = {
+      p: [
+        { id: 'a', textContent: ' one ' },
+        { id: 'b', textContent: 'two ' },
+      ],
+    }
+    vi.stubGlobal('document', {
+      querySelectorAll: (selector: string) => found[selector] ?? [],
+    })
+    vi.stubGlobal('window', {
+      __probe: {
+        shared: {
+          selectorOf: ({ id }: { id: string }) => `#${id}`,
+          isShown: ({ id }: { id: string }) => id === 'a',
+        },
+      },
+    })
+    const page = {
+      evaluate: async (expression: string) =>
+        new Function(`return ${expression}`)(),
+    }
+    try {
+      const { texts } = stepContext(page, { name: 'load' }, 390)
+
+      expect(await texts('p')).toEqual([
+        { selector: '#a', text: ' one ', shown: true },
+        { selector: '#b', text: 'two ', shown: false },
+      ])
+      expect(await texts('.absent')).toEqual([])
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

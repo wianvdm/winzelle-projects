@@ -21,6 +21,7 @@ declare const step: {
       pressPoint(id: number): Promise<Point>
     },
     context: {
+      size: number
       sampleMotion(action: unknown, options: unknown): Promise<Sample>
       reach(options: { reducedMotion: boolean }): Promise<unknown>
     },

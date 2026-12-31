@@ -577,7 +577,7 @@ async function sampleAction(page, action, options = {}) {
   return page.call('motion.sampleMotion', options)
 }
 
-function stepContext(page, state, size, survey, reach) {
+export function stepContext(page, state, size, survey, reach) {
   return {
     state: state.name,
     size,
@@ -590,6 +590,14 @@ function stepContext(page, state, size, survey, reach) {
     sampleMotion: (action, options) => sampleAction(page, action, options),
     overlapPairs: (pairs) =>
       measureOverlapPairs(page, pairs, { state: state.name, size }),
+    // Untrimmed, so a difference at either end of a message is not hidden.
+    texts: (selector) =>
+      page.evaluate(`[...document.querySelectorAll(${JSON.stringify(selector)})]
+        .map((element) => ({
+          selector: window.__probe.shared.selectorOf(element),
+          text: element.textContent,
+          shown: window.__probe.shared.isShown(element),
+        }))`),
   }
 }
 
