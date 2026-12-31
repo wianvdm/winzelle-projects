@@ -13,7 +13,7 @@ import {
   type TradeId,
 } from '../../content/next/index.ts'
 import { usePickState } from '../pick-state.tsx'
-import { buildWhatsAppLink, workMessage } from '../whatsapp.ts'
+import { buildWhatsAppLink, messageFor } from '../whatsapp.ts'
 import {
   matchesMedia,
   ONE_COLUMN_QUERY,
@@ -199,7 +199,8 @@ function WorkTag({ filterId, label, pressed }: WorkTagProps) {
  * photos shows them all but keeps its name in the ask's WhatsApp message.
  */
 export function OurWork() {
-  const { workTradeId } = usePickState()
+  const pickState = usePickState()
+  const { workTradeId } = pickState
   const boardRef = useRef<HTMLDivElement>(null)
   const workTrade = workTradeId ? getTrade(workTradeId) : null
   const filterId = workTradeId && hasTag(workTradeId) ? workTradeId : null
@@ -285,7 +286,7 @@ export function OurWork() {
               <a
                 className="wz-whatsapp"
                 id="wz-work-wa"
-                href={buildWhatsAppLink(workMessage(workTrade))}
+                href={buildWhatsAppLink(messageFor('work', pickState))}
                 target="_blank"
                 rel="noopener"
               >

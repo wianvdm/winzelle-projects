@@ -1,12 +1,16 @@
 // Shared trade pick state for the home page sections (spec S3: one unified
 // picker updates the explorer sheet, WhatsApp links and the Our work filter).
-// pickedTradeId is null until the visitor picks a tile, so the general
-// WhatsApp messages and the Our work filter stay at their defaults on load.
+// pickedTradeId is null until the visitor picks a tile or a symptom slip, so
+// the general WhatsApp messages and the Our work filter stay at their
+// defaults on load.
 // openTradeId is the trade on the explorer sheet: the picked one, or Paving
-// on load. Its tile shows as lifted onto the sheet either way.
+// while nothing is picked. Its tile shows as lifted onto the sheet either way.
 // workTradeId is the trade the Our work board was last pointed at, by a
-// tile pick or a luggage tag; null shows all our work. A pick always resets
-// it, so picking a tile again after using the tags filters the board again.
+// tile pick, a slip or a luggage tag; null shows all our work. A pick always
+// resets it, so picking a tile again after using the tags filters the board
+// again.
+// symptomId is the chosen slip, whose wording outranks the trade's. suburb is
+// the text as typed; the message builder trims it.
 
 import {
   createContext,
@@ -17,6 +21,7 @@ import {
   type ReactNode,
 } from 'react'
 
+import { getSymptom, type SymptomId } from '../content/next/symptoms.ts'
 import type { TradeId } from '../content/next/trades.ts'
 
 export const DEFAULT_OPEN_TRADE_ID: TradeId = 'paving'
@@ -25,33 +30,72 @@ export interface PickState {
   pickedTradeId: TradeId | null
   openTradeId: TradeId
   workTradeId: TradeId | null
+  symptomId: SymptomId | null
+  suburb: string
   pick: (tradeId: TradeId) => void
+  /** Pressing the chosen slip again drops it and keeps its trade open. */
+  pickSymptom: (symptomId: SymptomId) => void
   showWork: (tradeId: TradeId | null) => void
+  /** Forgets the choice. The typed suburb stays. */
   clear: () => void
+  setSuburb: (suburb: string) => void
+}
+
+type Choice = Pick<
+  PickState,
+  'pickedTradeId' | 'workTradeId' | 'symptomId' | 'suburb'
+>
+
+const NOTHING_CHOSEN: Choice = {
+  pickedTradeId: null,
+  workTradeId: null,
+  symptomId: null,
+  suburb: '',
+}
+
+function withSymptomPressed(choice: Choice, symptomId: SymptomId): Choice {
+  if (choice.symptomId === symptomId) return { ...choice, symptomId: null }
+  const { tradeId } = getSymptom(symptomId)
+  return { ...choice, symptomId, pickedTradeId: tradeId, workTradeId: tradeId }
 }
 
 const PickStateContext = createContext<PickState | null>(null)
 
 export function PickStateProvider({ children }: { children: ReactNode }) {
-  const [pickedTradeId, setPickedTradeId] = useState<TradeId | null>(null)
-  const [workTradeId, setWorkTradeId] = useState<TradeId | null>(null)
+  const [choice, setChoice] = useState<Choice>(NOTHING_CHOSEN)
 
   const pick = useCallback((tradeId: TradeId) => {
-    setPickedTradeId(tradeId)
-    setWorkTradeId(tradeId)
+    setChoice((current) => ({
+      ...current,
+      pickedTradeId: tradeId,
+      workTradeId: tradeId,
+      symptomId: null,
+    }))
   }, [])
-  const clear = useCallback(() => setPickedTradeId(null), [])
+  const pickSymptom = useCallback((symptomId: SymptomId) => {
+    setChoice((current) => withSymptomPressed(current, symptomId))
+  }, [])
+  const showWork = useCallback((tradeId: TradeId | null) => {
+    setChoice((current) => ({ ...current, workTradeId: tradeId }))
+  }, [])
+  const clear = useCallback(() => {
+    setChoice((current) => ({ ...NOTHING_CHOSEN, suburb: current.suburb }))
+  }, [])
+  const setSuburb = useCallback((suburb: string) => {
+    setChoice((current) => ({ ...current, suburb }))
+  }, [])
 
   const value = useMemo(
     () => ({
-      pickedTradeId,
-      openTradeId: pickedTradeId ?? DEFAULT_OPEN_TRADE_ID,
-      workTradeId,
+      ...choice,
+      openTradeId: choice.pickedTradeId ?? DEFAULT_OPEN_TRADE_ID,
       pick,
-      showWork: setWorkTradeId,
+      pickSymptom,
+      showWork,
       clear,
+      setSuburb,
     }),
-    [pickedTradeId, workTradeId, pick, clear],
+    [choice, pick, pickSymptom, showWork, clear, setSuburb],
   )
 
   return (

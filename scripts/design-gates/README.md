@@ -207,19 +207,19 @@ fail with exit code 4 even when no gate uses it. Once a reach fails, that
 failure stays in the array even if a later reach of the same state and size
 succeeds.
 
-| Id           | Gate                              | Owner                        | Status       |
-| ------------ | --------------------------------- | ---------------------------- | ------------ |
-| G16          | Pins [PIN]                        | #135                         | Planned      |
-| G17          | Board contrast [B4]               | #134                         | Planned      |
-| G18          | Signs of use [B3]                 | #149                         | Planned      |
-| G19          | One moving thing [R4-5, R4-6]     | steps #139, #140, #141, #143 | Verdict only |
-| G20          | Overlap [R4-9]                    | steps #143, #144, #145, #148 | Verdict only |
-| G21          | Phone first screen [R4-1]         | #138                         | Planned      |
-| G22          | Docket in the first screen [R4-2] | #145                         | Planned      |
-| G23          | Escape order [R4-4]               | #143                         | Planned      |
-| G24          | Site note [SN]                    | #146                         | Planned      |
-| G25          | Suburb key [KEY]                  | #144                         | Planned      |
-| G7 scenarios | Message scenarios [R4-8]          | #136, #139, #145, #148       | Planned      |
+| Id           | Gate                              | Owner                        | Status                                                  |
+| ------------ | --------------------------------- | ---------------------------- | ------------------------------------------------------- |
+| G16          | Pins [PIN]                        | #135                         | Planned                                                 |
+| G17          | Board contrast [B4]               | #134                         | Planned                                                 |
+| G18          | Signs of use [B3]                 | #149                         | Planned                                                 |
+| G19          | One moving thing [R4-5, R4-6]     | steps #139, #140, #141, #143 | Verdict only                                            |
+| G20          | Overlap [R4-9]                    | steps #143, #144, #145, #148 | Verdict only                                            |
+| G21          | Phone first screen [R4-1]         | #138                         | Planned                                                 |
+| G22          | Docket in the first screen [R4-2] | #145                         | Planned                                                 |
+| G23          | Escape order [R4-4]               | #143                         | Planned                                                 |
+| G24          | Site note [SN]                    | #146                         | Planned                                                 |
+| G25          | Suburb key [KEY]                  | #144                         | Planned                                                 |
+| G7 scenarios | Message scenarios [R4-8]          | #136, #139, #145, #148       | general-links (#136) executed; #139, #145, #148 planned |
 
 ## Skip semantics
 
@@ -359,7 +359,8 @@ gate, so they are checked in the run outcome rather than under a gate id.
   `work-filtered` at 1280, 1440 and 390.
 - `gates/`: discovered verdict modules and their tests; ships G19 and G20.
 - `steps/`: discovered probe steps; ships G12's structure run at 1440 and 390.
-- `g7/`: discovered WhatsApp message scenarios.
+- `g7/`: discovered WhatsApp message scenarios; ships `general-links` (hero,
+  sticky bar and contact card carry one message at load and after each tile).
 - `lib/`: Node-side motion-budget and rotated-overlap measurements and tests.
 - `gates.mjs`: pass/fail/manual/skipped verdicts, the network allow-list, the
   shared viewport and reflow lists (`probe.mjs` imports them), the run

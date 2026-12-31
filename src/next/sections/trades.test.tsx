@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -15,13 +17,14 @@ import {
   trades,
 } from '../../content/next/index.ts'
 import { HomeBoard } from '../NextPage.tsx'
-import { PickStateProvider } from '../pick-state.tsx'
+import { PickStateProvider, usePickState } from '../pick-state.tsx'
 import {
   buildWhatsAppLink,
   defaultMessage,
   tradeMessage,
   unsureMessage,
 } from '../whatsapp.ts'
+import { useSlipPress } from './TradeBoard.tsx'
 
 const scrollIntoView = vi.fn()
 
@@ -57,6 +60,23 @@ function whatsappLinks(): HTMLAnchorElement[] {
   return [...document.querySelectorAll<HTMLAnchorElement>('a[href*="wa.me"]')]
 }
 
+function tiles(): HTMLElement[] {
+  const group = screen.getByRole('group', { name: 'Kinds of work' })
+  return within(group).getAllByRole('button')
+}
+
+function pressedKinds(): (string | undefined)[] {
+  return tiles()
+    .filter((button) => button.getAttribute('aria-pressed') === 'true')
+    .map((button) => button.dataset.kind)
+}
+
+function shownKinds(): (string | undefined)[] {
+  return tiles()
+    .filter((button) => button.hasAttribute('data-wz-shown'))
+    .map((button) => button.dataset.kind)
+}
+
 /** Every media query answers `matches`; reduced motion answers `reduced`. */
 function stubMedia({
   oneColumn,
@@ -79,15 +99,14 @@ describe('What needs doing? tiles', () => {
     expect(
       screen.getByRole('heading', { level: 2, name: 'What needs doing?' }),
     ).toBeDefined()
-    const group = screen.getByRole('group', { name: 'Kinds of work' })
-    const tiles = within(group).getAllByRole('button')
-    expect(tiles.map((button) => button.textContent)).toEqual(
+    expect(tiles().map((button) => button.textContent)).toEqual(
       trades.map((trade) => `${trade.label}On the sheet →Open below ↓`),
     )
-    expect(tiles.map((button) => button.getAttribute('aria-pressed'))).toEqual(
-      trades.map((trade) => String(trade.id === 'paving')),
-    )
-    for (const button of tiles) {
+    expect(
+      tiles().map((button) => button.getAttribute('aria-pressed')),
+    ).toEqual(trades.map(() => 'false'))
+    expect(shownKinds()).toEqual(['paving'])
+    for (const button of tiles()) {
       expect(button.getAttribute('aria-controls')).toBe('wz-panel')
       expect(
         button.querySelector('.wz-drawing-tile')?.getAttribute('aria-hidden'),
@@ -133,6 +152,7 @@ describe('What needs doing? tiles', () => {
         labelsBefore,
       )
       expect(tile(label).getAttribute('aria-pressed')).toBe('true')
+      expect(shownKinds()).toEqual([id])
       expect(
         within(panel()).getByRole('heading', { level: 3, name: label }),
       ).toBeDefined()
@@ -169,81 +189,228 @@ describe('What needs doing? tiles', () => {
     ).toBe(buildWhatsAppLink(unsureMessage()))
   })
 
-  it('moves the pressed state to the picked tile only', () => {
+  it('moves the pressed and shown state to the picked tile only', () => {
     renderBoard()
     fireEvent.click(tile('Pools'))
 
-    const group = screen.getByRole('group', { name: 'Kinds of work' })
-    const pressed = within(group)
-      .getAllByRole('button')
-      .filter((button) => button.getAttribute('aria-pressed') === 'true')
-    expect(pressed.map((button) => button.dataset.kind)).toEqual(['pools'])
+    expect(pressedKinds()).toEqual(['pools'])
+    expect(shownKinds()).toEqual(['pools'])
+  })
+
+  it('styles the shown tile by its own attribute, never by the pressed state', () => {
+    const css = readFileSync('src/next/sections/trades.css', 'utf8')
+    const selectors = css.match(/[^{}]+(?=\{)/g) ?? []
+
+    expect(
+      selectors.filter(
+        (selector) =>
+          selector.includes('.wz-tile') && selector.includes('aria-pressed'),
+      ),
+    ).toEqual([])
+    expect(css).toContain('.wz-tile[data-wz-shown] {')
   })
 })
 
-describe('Scrolling after a pick', () => {
-  it('always brings the sheet into view on one column', () => {
-    stubMedia({ oneColumn: true })
-    renderBoard()
-    fireEvent.click(tile('Roofs'), { detail: 1 })
+function mockTop(element: HTMLElement, top: number) {
+  vi.spyOn(element, 'getBoundingClientRect').mockReturnValue({
+    top,
+  } as DOMRect)
+}
 
-    expect(scrollIntoView).toHaveBeenCalledTimes(1)
-    expect(scrollIntoView.mock.contexts[0]).toBe(panel())
-    expect(scrollIntoView).toHaveBeenCalledWith({
-      behavior: 'smooth',
-      block: 'start',
-    })
-  })
-
-  it('leaves the window alone beside the tiles while the heading and action are in view', () => {
+describe('Scrolling after a tile press', () => {
+  it('leaves the window alone beside the tiles while the sheet top clears the bar', () => {
     stubMedia({ oneColumn: false })
     renderBoard()
-    vi.spyOn(panel(), 'getBoundingClientRect').mockReturnValue({
-      top: 200,
-    } as DOMRect)
+    mockTop(panel(), 80)
+
     fireEvent.click(tile('Roofs'), { detail: 1 })
 
-    expect(scrollIntoView).not.toHaveBeenCalled()
+    expect(window.scrollBy).not.toHaveBeenCalled()
   })
 
-  it('scrolls instantly under reduced motion when the heading is above the window', () => {
-    stubMedia({ oneColumn: false, reduced: true })
+  it.each([
+    ['mouse', 1],
+    ['keyboard', 0],
+  ])(
+    'brings the sheet up under the bar beside the tiles after a %s press',
+    (_input, detail) => {
+      stubMedia({ oneColumn: false })
+      renderBoard()
+      mockTop(panel(), -200)
+      mockTop(tile('Roofs'), 300)
+
+      // Enter or Space on a button clicks with no pointer presses: detail 0.
+      fireEvent.click(tile('Roofs'), { detail })
+
+      expect(window.scrollBy).toHaveBeenCalledTimes(1)
+      expect(window.scrollBy).toHaveBeenCalledWith({
+        top: -272,
+        behavior: 'smooth',
+      })
+      expect(scrollIntoView).not.toHaveBeenCalled()
+    },
+  )
+
+  it('stops beside the tiles where the pressed tile meets the bar', () => {
+    stubMedia({ oneColumn: false })
     renderBoard()
-    vi.spyOn(panel(), 'getBoundingClientRect').mockReturnValue({
-      top: -200,
-    } as DOMRect)
-    fireEvent.click(tile('Something else'), { detail: 1 })
+    mockTop(panel(), -200)
+    mockTop(tile('Roofs'), -400)
 
-    expect(scrollIntoView).toHaveBeenCalledWith({
-      behavior: 'auto',
-      block: 'start',
-    })
-  })
+    fireEvent.click(tile('Roofs'))
 
-  it('brings the sheet up after a keyboard pick only as far as the tile stays in view', () => {
-    stubMedia({ oneColumn: true })
-    renderBoard()
-    const roofs = tile('Roofs')
-    vi.spyOn(panel(), 'getBoundingClientRect').mockReturnValue({
-      top: 900,
-    } as DOMRect)
-    vi.spyOn(roofs, 'getBoundingClientRect').mockReturnValue({
-      top: 400,
-      bottom: 470,
-    } as DOMRect)
-    // Enter or Space on a button clicks with no pointer presses: detail 0.
-    fireEvent.click(roofs, { detail: 0 })
-
-    expect(scrollIntoView).not.toHaveBeenCalled()
-    // The tile stops just under the sticky bar's 72px clearance.
     expect(window.scrollBy).toHaveBeenCalledWith({
-      top: 328,
+      top: -472,
       behavior: 'smooth',
     })
+  })
+
+  it.each([
+    [900, 828],
+    [72, 0],
+    [-200, -272],
+  ])(
+    'always follows the sheet on one column, its top at %i',
+    (panelTop, scroll) => {
+      stubMedia({ oneColumn: true })
+      renderBoard()
+      mockTop(panel(), panelTop)
+      // No tile cap on one column.
+      mockTop(tile('Roofs'), 100)
+
+      fireEvent.click(tile('Roofs'))
+
+      expect(window.scrollBy).toHaveBeenCalledTimes(1)
+      expect(window.scrollBy).toHaveBeenCalledWith({
+        top: scroll,
+        behavior: 'smooth',
+      })
+      expect(scrollIntoView).not.toHaveBeenCalled()
+    },
+  )
+
+  it('scrolls instantly under reduced motion', () => {
+    stubMedia({ oneColumn: false, reduced: true })
+    renderBoard()
+    mockTop(panel(), -200)
+    mockTop(tile('Something else'), 300)
+
+    fireEvent.click(tile('Something else'))
+
+    expect(window.scrollBy).toHaveBeenCalledWith({
+      top: -272,
+      behavior: 'auto',
+    })
+  })
+})
+
+/** Stands in for the symptom slips, which are not on the page yet. */
+function SlipProbe() {
+  const pressSlip = useSlipPress()
+  const { symptomId } = usePickState()
+  return (
+    <button type="button" onClick={() => pressSlip('water')}>
+      water slip: {symptomId ?? 'none'}
+    </button>
+  )
+}
+
+describe('Scrolling after a slip press', () => {
+  function renderSlip({
+    oneColumn,
+    panelTop,
+  }: {
+    oneColumn: boolean
+    panelTop: number
+  }) {
+    stubMedia({ oneColumn })
+    render(
+      <PickStateProvider>
+        <HomeBoard />
+        <SlipProbe />
+      </PickStateProvider>,
+    )
+    mockTop(panel(), panelTop)
+  }
+
+  function pressSlip() {
+    act(() => {
+      screen.getByRole('button', { name: /^water slip/ }).click()
+    })
+  }
+
+  it.each([
+    [900, 824],
+    [76, 0],
+    [-200, -276],
+  ])('follows the sheet on one column, its top at %i', (panelTop, scroll) => {
+    renderSlip({ oneColumn: true, panelTop })
+
+    pressSlip()
+
+    expect(window.scrollBy).toHaveBeenCalledTimes(1)
+    expect(window.scrollBy).toHaveBeenCalledWith({
+      top: scroll,
+      behavior: 'smooth',
+    })
+    expect(
+      within(panel()).getByRole('heading', {
+        level: 3,
+        name: getTrade('damp').label,
+      }),
+    ).toBeDefined()
+  })
+
+  it('leaves the window alone beside the tiles while the sheet top clears 76px', () => {
+    renderSlip({ oneColumn: false, panelTop: 76 })
+
+    pressSlip()
+
+    expect(window.scrollBy).not.toHaveBeenCalled()
+  })
+
+  it('brings the sheet up beside the tiles when its top is under 76px', () => {
+    renderSlip({ oneColumn: false, panelTop: 75 })
+
+    pressSlip()
+
+    expect(window.scrollBy).toHaveBeenCalledWith({
+      top: -1,
+      behavior: 'smooth',
+    })
+  })
+
+  it('never scrolls on the press that drops the slip', () => {
+    renderSlip({ oneColumn: true, panelTop: 900 })
+    pressSlip()
+    vi.mocked(window.scrollBy).mockClear()
+
+    pressSlip()
+
+    expect(
+      screen.getByRole('button', { name: 'water slip: none' }),
+    ).toBeDefined()
+    expect(window.scrollBy).not.toHaveBeenCalled()
   })
 })
 
 describe('Explorer sheet', () => {
+  it('marks Paving as an example until the visitor picks', () => {
+    renderBoard()
+    const heading = within(panel()).getByRole('heading', {
+      level: 3,
+      name: 'Paving',
+    })
+    const example = within(panel()).getByText('For example')
+    expect(example.className).toBe('wz-panel-example wz-voice')
+    expect(heading.previousElementSibling).toBe(example)
+    expect(example.closest('[aria-live="polite"]')).not.toBeNull()
+
+    fireEvent.click(tile('Paving'))
+
+    expect(within(panel()).queryByText('For example')).toBeNull()
+  })
+
   it('shows the line, the WhatsApp note and what the job involves', () => {
     renderBoard()
     fireEvent.click(tile('Kitchens, ceilings and carpentry'))
@@ -413,6 +580,148 @@ describe('Drawing key and markers', () => {
         .some((button) => button.getAttribute('aria-pressed') === 'true'),
     ).toBe(false)
     expect(panel().querySelector('.wz-landing')).not.toBeNull()
+  })
+})
+
+const SEVEN_LINKS = [
+  'hero',
+  'sticky',
+  'panel',
+  'unsure',
+  'story',
+  'work ask',
+  'contact card',
+] as const
+
+function pageLinkHrefs(): Record<(typeof SEVEN_LINKS)[number], string> {
+  const hrefIn = (selector: string) =>
+    document
+      .querySelector(`${selector} a[href*="wa.me"]`)
+      ?.getAttribute('href') ?? ''
+  return {
+    hero: document.getElementById('wz-hero-wa')?.getAttribute('href') ?? '',
+    sticky: hrefIn('#wz-sticky'),
+    panel: document.getElementById('wz-panel-wa')?.getAttribute('href') ?? '',
+    unsure: hrefIn('.wz-unsure'),
+    story: hrefIn('#wz-story'),
+    'work ask':
+      document.getElementById('wz-work-wa')?.getAttribute('href') ?? '',
+    'contact card': hrefIn('#wz-contact'),
+  }
+}
+
+function StoreProbe() {
+  const { pickSymptom, setSuburb, clear } = usePickState()
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => {
+          pickSymptom('water')
+          setSuburb(' Walmer ')
+        }}
+      >
+        choose water in Walmer
+      </button>
+      <button type="button" onClick={clear}>
+        clear choice
+      </button>
+    </>
+  )
+}
+
+function linkTo(message: string): string {
+  return `https://wa.me/27828781557?text=${encodeURIComponent(message)}`
+}
+
+describe("The page's WhatsApp links", () => {
+  it('carry the symptom and suburb, and keep the suburb after Clear', () => {
+    render(
+      <PickStateProvider>
+        <HomeBoard />
+        <StoreProbe />
+      </PickStateProvider>,
+    )
+    const water = linkTo(
+      "Hello Winzelle, water is coming in at my property. I'll send a photo. My suburb is: Walmer",
+    )
+    const unsure = linkTo(
+      "Hello Winzelle, I'm not sure what kind of work my job needs. I'll send a photo. My suburb is: Walmer",
+    )
+
+    act(() => {
+      screen.getByRole('button', { name: 'choose water in Walmer' }).click()
+    })
+
+    expect(pageLinkHrefs()).toEqual({
+      hero: water,
+      sticky: water,
+      panel: water,
+      unsure,
+      story: water,
+      'work ask': linkTo(
+        "Hello Winzelle, I saw your photos and I need help with damp or a leak. I'll send a photo. My suburb is: Walmer",
+      ),
+      'contact card': water,
+    })
+
+    act(() => {
+      screen.getByRole('button', { name: 'clear choice' }).click()
+    })
+
+    const general = linkTo(
+      "Hello Winzelle, please come and look at a job at my property. I'll send a photo. My suburb is: Walmer",
+    )
+    expect(pageLinkHrefs()).toEqual({
+      hero: general,
+      sticky: general,
+      panel: linkTo(
+        "Hello Winzelle, I need help with paving. I'll send a photo. My suburb is: Walmer",
+      ),
+      unsure,
+      story: linkTo(
+        "Hello Winzelle, I have some maintenance or building work for the family to look at. I'll send a photo. My suburb is: Walmer",
+      ),
+      'work ask': linkTo(
+        "Hello Winzelle, I saw your photos and I have a job like those. I'll send a photo. My suburb is: Walmer",
+      ),
+      'contact card': general,
+    })
+    expect(pressedKinds()).toEqual([])
+    expect(shownKinds()).toEqual(['paving'])
+  })
+
+  it('adds the typed suburb to the lightbox caption link', () => {
+    render(
+      <PickStateProvider>
+        <HomeBoard />
+        <StoreProbe />
+      </PickStateProvider>,
+    )
+    // jsdom has no modal dialogs.
+    HTMLDialogElement.prototype.showModal = vi.fn()
+    const photo = getWorkPhoto('bathroom-basin')
+    act(() => {
+      screen.getByRole('button', { name: 'choose water in Walmer' }).click()
+    })
+    // The pick drops the slip and keeps the suburb.
+    fireEvent.click(tile('Small plumbing and electrical'))
+
+    fireEvent.click(
+      within(panel()).getByRole('button', {
+        name: `Open photo: ${photoCaption(photo)}`,
+      }),
+    )
+
+    expect(
+      document
+        .querySelector('#wz-lightbox a.wz-whatsapp')
+        ?.getAttribute('href'),
+    ).toBe(
+      linkTo(
+        `Hello Winzelle, I saw your photo “${photoCaption(photo)}”. I'd like to ask about a job like this. I'll send a photo. My suburb is: Walmer`,
+      ),
+    )
   })
 })
 

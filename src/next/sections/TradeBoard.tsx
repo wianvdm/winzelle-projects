@@ -7,19 +7,19 @@ import {
   whatsappLabels,
   type Trade,
 } from '../../content/next/index.ts'
+import type { SymptomId } from '../../content/next/symptoms.ts'
 import { drawingsByTrade } from '../drawings/index.ts'
 import { usePickState } from '../pick-state.tsx'
-import { buildWhatsAppLink, unsureMessage } from '../whatsapp.ts'
+import { buildWhatsAppLink, messageFor } from '../whatsapp.ts'
 import {
   ExplorerSheet,
   matchesMedia,
   ONE_COLUMN_QUERY,
   PANEL_ID,
-  PANEL_WHATSAPP_ID,
   scrollBehavior,
 } from './ExplorerSheet.tsx'
 import { Grain } from './OpeningScreen.tsx'
-import { STICKY_CLEARANCE_PX } from './StickyBar.tsx'
+import { REVEAL_CLEARANCE_PX, STICKY_CLEARANCE_PX } from './StickyBar.tsx'
 // The shared board styles first, so this section's rules override them.
 import '../next.css'
 import './trades.css'
@@ -28,58 +28,57 @@ export const WHAT_SECTION_ID = 'wz-what'
 const TILES_LABEL = 'Kinds of work'
 
 /**
- * How far to scroll toward the sheet, `panelOffset` away, without the
- * focused tile leaving the window.
+ * Brings the sheet up under the sticky bar after a tile press: always on one
+ * column, where it sits below the tiles. Beside them it moves only when its
+ * top is under the bar, and never so far that the pressed tile goes under too.
  */
-function scrollKeepingTileInView(panelOffset: number, tile: HTMLElement) {
-  const box = tile.getBoundingClientRect()
-  return panelOffset > 0
-    ? Math.min(panelOffset, box.top - STICKY_CLEARANCE_PX)
-    : Math.max(panelOffset, box.bottom - window.innerHeight)
+function revealPanel(tile: HTMLElement) {
+  const panel = document.getElementById(PANEL_ID)
+  if (!panel) return
+  const offset = panel.getBoundingClientRect().top - STICKY_CLEARANCE_PX
+  const oneColumn = matchesMedia(ONE_COLUMN_QUERY)
+  if (!oneColumn && offset >= 0) return
+  const top = oneColumn
+    ? offset
+    : Math.min(offset, tile.getBoundingClientRect().top - STICKY_CLEARANCE_PX)
+  window.scrollBy({ top, behavior: scrollBehavior() })
 }
 
-/**
- * On one column the sheet sits below the tiles, so it always follows a
- * pick. Beside the tiles, a lower tile can leave the sheet's heading above
- * the window, or a higher one its WhatsApp action below it. A keyboard pick
- * leaves focus on the tile, so the sheet comes up only as far as the tile
- * stays in view.
- */
-function revealPanel(focusedTile: HTMLElement | null) {
+/** As revealPanel, for a slip press: there is no tile to keep in view. */
+function revealExplorer() {
   const panel = document.getElementById(PANEL_ID)
-  const panelWhatsApp = document.getElementById(PANEL_WHATSAPP_ID)
-  if (!panel || !panelWhatsApp) return
-  const panelOffset = panel.getBoundingClientRect().top - STICKY_CLEARANCE_PX
-  const headingHidden = panelOffset < 0
-  const whatsAppHidden =
-    panelWhatsApp.getBoundingClientRect().bottom > window.innerHeight
-  const oneColumn = matchesMedia(ONE_COLUMN_QUERY)
-  if (!oneColumn && !headingHidden && !whatsAppHidden) return
-  if (!focusedTile) {
-    panel.scrollIntoView({ behavior: scrollBehavior(), block: 'start' })
-    return
+  if (!panel) return
+  const top = panel.getBoundingClientRect().top - REVEAL_CLEARANCE_PX
+  if (!matchesMedia(ONE_COLUMN_QUERY) && top >= 0) return
+  window.scrollBy({ top, behavior: scrollBehavior() })
+}
+
+/** A symptom slip's press. Only the press that chooses a slip reveals. */
+export function useSlipPress(): (symptomId: SymptomId) => void {
+  const { symptomId, pickSymptom } = usePickState()
+  return (pressedId) => {
+    const choosing = pressedId !== symptomId
+    // The sheet must show the slip's trade before its position is measured.
+    flushSync(() => pickSymptom(pressedId))
+    if (choosing) revealExplorer()
   }
-  const scroll = scrollKeepingTileInView(panelOffset, focusedTile)
-  if (scroll === 0) return
-  window.scrollBy({ top: scroll, behavior: scrollBehavior() })
 }
 
 function TradeTile({ trade, open }: { trade: Trade; open: boolean }) {
-  const { pick } = usePickState()
+  const { pick, pickedTradeId } = usePickState()
   const TileDrawing = drawingsByTrade[trade.id]
   const pickTrade = (event: MouseEvent<HTMLButtonElement>) => {
     // The sheet must show the new trade before its position is measured.
     flushSync(() => pick(trade.id))
-    // Enter and Space on a button send a click with no pointer presses.
-    const byKeyboard = event.detail === 0
-    revealPanel(byKeyboard ? event.currentTarget : null)
+    revealPanel(event.currentTarget)
   }
   return (
     <button
       type="button"
       className="wz-tile wz-pin"
       data-kind={trade.id}
-      aria-pressed={open}
+      aria-pressed={trade.id === pickedTradeId}
+      data-wz-shown={open ? '' : undefined}
       aria-controls={PANEL_ID}
       onClick={pickTrade}
     >
@@ -104,7 +103,7 @@ function TradeTile({ trade, open }: { trade: Trade; open: boolean }) {
  * order; wider, the sheet sits beside the tray and the card under the tray.
  */
 export function TradeBoard() {
-  const { openTradeId } = usePickState()
+  const pickState = usePickState()
   return (
     <section id={WHAT_SECTION_ID} aria-labelledby="wz-what-title">
       <div className="wz-wrap wz-needs">
@@ -118,7 +117,7 @@ export function TradeBoard() {
               <TradeTile
                 key={trade.id}
                 trade={trade}
-                open={trade.id === openTradeId}
+                open={trade.id === pickState.openTradeId}
               />
             ))}
           </div>
@@ -129,7 +128,7 @@ export function TradeBoard() {
           <p>{whatNeedsDoing.notSure.text}</p>
           <a
             className="wz-whatsapp"
-            href={buildWhatsAppLink(unsureMessage())}
+            href={buildWhatsAppLink(messageFor('unsure', pickState))}
             target="_blank"
             rel="noopener"
           >
