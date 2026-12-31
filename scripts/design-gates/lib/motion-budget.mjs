@@ -18,7 +18,8 @@ export function motionBudget(sample, options = {}) {
     })
   }
   const lastChangeMs = sample.lastChangeMs ?? null
-  if (lastChangeMs !== null && lastChangeMs > settleMs)
+  // Whole milliseconds: 15 frames of 16.67 ms add up to just over 250.
+  if (lastChangeMs !== null && Math.round(lastChangeMs) > settleMs)
     failures.push({
       selector: null,
       text: `last change at ${lastChangeMs}ms`,

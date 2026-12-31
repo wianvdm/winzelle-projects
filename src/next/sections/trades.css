@@ -355,6 +355,11 @@
   transform: rotate(1.6deg) translateY(var(--lift, 0px));
 }
 
+/* The site note takes the sheet's bottom edge, so the print stops above it. */
+.wz-foot-with-note .wz-panel-print {
+  margin-bottom: 0;
+}
+
 .wz-panel-note {
   position: relative;
   width: calc(100% + 26px);

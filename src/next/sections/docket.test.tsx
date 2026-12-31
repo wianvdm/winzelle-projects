@@ -124,6 +124,14 @@ describe('Works docket', () => {
     expect(carbonText()).toBe(heroMessage())
   })
 
+  it('keeps the two lines of the bar apart in its text', () => {
+    renderBoard()
+
+    expect(docket().querySelector('p')?.textContent).toBe(
+      'Works docket what your WhatsApp will say',
+    )
+  })
+
   it('links the empty job row to the tray heading', () => {
     renderBoard()
 

@@ -129,7 +129,7 @@ export function WorksDocket() {
       <p className="wz-docket-bar">
         <span className="wz-docket-title wz-voice" id={TITLE_ID}>
           {docketCopy.title}
-        </span>
+        </span>{' '}
         <span className="wz-docket-note">{docketCopy.titleNote}</span>
       </p>
       <div className="wz-docket-rows">
