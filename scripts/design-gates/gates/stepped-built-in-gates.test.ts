@@ -9,7 +9,7 @@ import { discover } from '../probe.mjs'
 
 const SIZES = [1280, 1440, 390]
 // Each gate's states as its table has them; map-key-expanded is a phone state.
-const G4_STATES = ['film-pulled', 'map-business']
+const G4_STATES = ['film-pulled', 'map-business', 'lightbox-first']
 const G5_STATES = [
   'film-pulled',
   'job-note-open',
@@ -17,12 +17,14 @@ const G5_STATES = [
   'map-business',
   'map-key-expanded',
   'slip-chosen',
+  'lightbox-first',
 ]
 const G10_STATES = [...G5_STATES, 'site-note-open']
 const G6_STATES = [
   'job-note-open',
   'map-suburb',
   'map-business',
+  'lightbox-first',
   'site-note-open',
   'long-suburb',
 ]
@@ -323,6 +325,22 @@ const suburbPage = {
   refusal: 'the suburb field does not hold the text at width 1280',
 }
 
+// The lightbox step asks what is wrong with its parts, not whether it is open,
+// and reads how wide its dialog is.
+const lightboxPage = {
+  kept: null,
+  lost: 'the lightbox is not open',
+  refusal: 'the lightbox is not open at width 1280',
+}
+const cleanDialog = {
+  scrollWidth: 390,
+  clientWidth: 390,
+  left: 0,
+  parts: [{ selector: '.wz-lb-tab', text: 'Close', left: 280, right: 378 }],
+}
+const asksForDialog = (state: string, expression: string) =>
+  state === 'lightbox-first' && expression.includes('scrollWidth')
+
 // A page that only answers what a step asks, to hold its widths to the
 // verdict's. `read` stands for what the step reads from the page.
 async function runShippedStep(
@@ -498,10 +516,13 @@ describe.each(G6_STATES)('G6 in the state %s', (state) => {
   })
 
   const { kept, lost, refusal } =
-    state === 'long-suburb' ? suburbPage : openPage
+    { 'long-suburb': suburbPage, 'lightbox-first': lightboxPage }[state] ??
+    openPage
 
   it('gets every reflow width from the shipped step', async () => {
-    const shipped = await runShippedStep(state, () => kept)
+    const shipped = await runShippedStep(state, (_width, expression) =>
+      asksForDialog(state, expression) ? cleanDialog : kept,
+    )
     const { gate } = run(g6, withOther(shipped))
     expect(gate.status).toBe('pass')
   })
@@ -620,6 +641,10 @@ describe('steps for G4, G5, G6 and G10', () => {
     ['G10', 'slip-chosen'],
     ['G6', 'site-note-open'],
     ['G10', 'site-note-open'],
+    ['G4', 'lightbox-first'],
+    ['G5', 'lightbox-first'],
+    ['G6', 'lightbox-first'],
+    ['G10', 'lightbox-first'],
     ['G6', 'long-suburb'],
   ]
 
