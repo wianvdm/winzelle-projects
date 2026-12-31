@@ -965,7 +965,7 @@ async function motionCheck(page) {
   if (openers.length) {
     await watch(
       'hover a photo',
-      () => page.call('pointFor', pick(openers, 1).id),
+      () => page.pressPoint(pick(openers, 1).id),
       (point) =>
         page.send('Input.dispatchMouseEvent', {
           type: 'mouseMoved',
@@ -977,19 +977,26 @@ async function motionCheck(page) {
   if (tiles.length)
     await watch(
       `tile pick: ${pick(tiles, 2).name}`,
-      () => page.call('pointFor', pick(tiles, 2).id),
+      () => page.pressPoint(pick(tiles, 2).id),
       (point) => page.click(point),
     )
-  if (filters.length)
+  if (filters.length) {
+    const filter = pick(filters, 1)
+    const pressed = () => page.call('pressedState', filter.id)
+    const before = await pressed()
     await watch(
-      `filter: ${pick(filters, 1).name}`,
-      () => page.call('pointFor', pick(filters, 1).id),
+      `filter: ${filter.name}`,
+      () => page.pressPoint(filter.id),
       (point) => page.click(point),
     )
+    // A press that changes no filter would pass the gate unmeasured.
+    if (before === 'true' || (await pressed()) !== 'true')
+      throw new Error(`filter: ${filter.name} did not react to the press`)
+  }
   if (openers.length) {
     await watch(
       'lightbox open',
-      () => page.call('pointFor', openers[0].id),
+      () => page.pressPoint(openers[0].id),
       (point) => page.click(point),
     )
     await watch('lightbox next photo', null, () => page.press('ArrowRight'))
@@ -999,7 +1006,7 @@ async function motionCheck(page) {
     await page.call('scrollToY', 0)
     await watch(
       `nav jump ${navLinks[0].href}`,
-      () => page.call('pointFor', navLinks[0].id),
+      () => page.pressPoint(navLinks[0].id),
       (point) => page.click(point),
     )
   }

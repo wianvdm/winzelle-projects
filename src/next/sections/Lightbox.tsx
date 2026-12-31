@@ -65,7 +65,7 @@ function useOpenPhoto(): OpenPhoto {
 }
 
 /** A print's crop aspect, as CSS sets it on its .wz-photo frame. */
-export function cropRatio(frame: Element): number {
+function cropRatio(frame: Element): number {
   const [width, height] = getComputedStyle(frame)
     .aspectRatio.split('/')
     .map(Number)
@@ -349,6 +349,10 @@ interface PhotoPrintProps {
   sizes: string
   loading?: 'lazy' | 'eager'
   hidden?: boolean
+  /** Laid over the photo, beside its opener in the same frame. */
+  overlay?: ReactNode
+  /** Stands between the photo and the caption. */
+  children?: ReactNode
 }
 
 /** A pinned photo print whose photo opens the lightbox. */
@@ -358,36 +362,49 @@ export function PhotoPrint({
   sizes,
   loading,
   hidden,
+  overlay,
+  children,
 }: PhotoPrintProps) {
   const openPhoto = useOpenPhoto()
   const urls = photoImageUrls(photo)
   const sourceSets = photoSourceSets(photo)
   const caption = photoCaption(photo)
+  const opener = (
+    <button
+      type="button"
+      className="wz-print-open"
+      data-photo-id={photo.id}
+      aria-label={`Open photo: ${caption}`}
+      onClick={(event) => openPhoto(event.currentTarget)}
+    >
+      <span className="wz-photo">
+        <picture>
+          <source type="image/avif" srcSet={sourceSets.avif} sizes={sizes} />
+          <img
+            src={urls.webp}
+            srcSet={sourceSets.webp}
+            sizes={sizes}
+            alt={photo.alt}
+            width={photo.width}
+            height={photo.height}
+            loading={loading}
+            decoding="async"
+          />
+        </picture>
+      </span>
+    </button>
+  )
   return (
     <figure className={className} hidden={hidden}>
-      <button
-        type="button"
-        className="wz-print-open"
-        data-photo-id={photo.id}
-        aria-label={`Open photo: ${caption}`}
-        onClick={(event) => openPhoto(event.currentTarget)}
-      >
-        <span className="wz-photo">
-          <picture>
-            <source type="image/avif" srcSet={sourceSets.avif} sizes={sizes} />
-            <img
-              src={urls.webp}
-              srcSet={sourceSets.webp}
-              sizes={sizes}
-              alt={photo.alt}
-              width={photo.width}
-              height={photo.height}
-              loading={loading}
-              decoding="async"
-            />
-          </picture>
-        </span>
-      </button>
+      {overlay ? (
+        <div className="wz-print-frame">
+          {opener}
+          {overlay}
+        </div>
+      ) : (
+        opener
+      )}
+      {children}
       <figcaption className="wz-voice">{caption}</figcaption>
     </figure>
   )

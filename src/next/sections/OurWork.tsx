@@ -1,16 +1,19 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useState } from 'react'
 import { flushSync } from 'react-dom'
 
 import {
   contactFacts,
   getTrade,
+  notesFor,
   ourWork,
+  photoNotes,
   trades,
   whatsappLabels,
   workPhotos,
   workPhotosFor,
   type Trade,
   type TradeId,
+  type WorkPhoto,
 } from '../../content/next/index.ts'
 import { usePickState } from '../pick-state.tsx'
 import { buildWhatsAppLink, messageFor } from '../whatsapp.ts'
@@ -19,7 +22,8 @@ import {
   ONE_COLUMN_QUERY,
   scrollBehavior,
 } from './ExplorerSheet.tsx'
-import { cropRatio, PhotoPrint } from './Lightbox.tsx'
+import { PhotoPrint } from './Lightbox.tsx'
+import { LiftAll, TracedPrint } from './OurNotes.tsx'
 import { STICKY_CLEARANCE_PX } from './StickyBar.tsx'
 import './work.css'
 
@@ -28,20 +32,10 @@ const PRINTS_ID = 'wz-prints'
 const TAGS_LABEL = 'Show our work by kind'
 const ALL_FILTER = 'all'
 
-// Board prints are about 180px to 270px wide beside the label sheet and
-// half the window in the two-column phone grid. Few-print filters enlarge
-// theirs in sizeFewPrints, which names each enlarged print's own width.
-const BOARD_PRINT_SIZES = '(max-width: 1099px) 50vw, 280px'
-
-// A filter showing this many prints or fewer shows them larger, at most two
-// to a row, so they fill the board. The photos are small phone pictures:
-// never shown above 1.3 times their own pixels.
-const FEW_PRINTS = 3
-const PRINTS_PER_ROW = 2
-const PRINT_GAP_PX = 20
-const PRINT_PADDING_PX = 20
-const PIXEL_LIMIT = 1.3
-const LONE_PRINT_MAX_PX = 560
+// The widest each kind of print shows: beside the label sheet, and on the
+// narrow board, where a traced print fills the row and the others take half.
+const TRACED_PRINT_SIZES = '(max-width: 1099px) 100vw, 324px'
+const PLAIN_PRINT_SIZES = '(max-width: 1099px) 50vw, 400px'
 
 /** Trades with at least one print on the board get a luggage tag. */
 const taggedTrades = trades.filter(
@@ -50,77 +44,6 @@ const taggedTrades = trades.filter(
 
 function hasTag(tradeId: TradeId): boolean {
   return taggedTrades.some((trade) => trade.id === tradeId)
-}
-
-/** The widest a print may show: its crop at 1.3x the photo's pixels. */
-function largestPrintWidth(print: HTMLElement): number {
-  const image = print.querySelector('img')
-  const frame = print.querySelector('.wz-photo')
-  if (!image || !frame) return 0
-  // The attributes hold the photo's own pixels; image.width is the rendered size.
-  const pixelWidth = Number(image.getAttribute('width'))
-  const pixelHeight = Number(image.getAttribute('height'))
-  const shownWidth = Math.min(pixelWidth, pixelHeight * cropRatio(frame))
-  return shownWidth * PIXEL_LIMIT + PRINT_PADDING_PX
-}
-
-function boardPrints(board: HTMLElement): HTMLElement[] {
-  return [...board.querySelectorAll<HTMLElement>('.wz-print')]
-}
-
-// The browser picks from the first matching <source>, so every candidate
-// list in the print carries the same sizes.
-function setPrintSizes(print: HTMLElement, sizes: string) {
-  for (const candidate of print.querySelectorAll('source, img')) {
-    candidate.setAttribute('sizes', sizes)
-  }
-}
-
-function clearPrintWidths(board: HTMLElement) {
-  for (const print of boardPrints(board)) {
-    delete print.dataset.ownRow
-    print.style.removeProperty('width')
-    setPrintSizes(print, BOARD_PRINT_SIZES)
-  }
-}
-
-/**
- * The room each shown print gets in its row. Two prints side by side would
- * leave the ask alone on the next row beside an empty half board, so the
- * first takes a row to itself (data-own-row, which work.css turns into a
- * line break whatever its width) and the second shares the ask's row.
- */
-function printShares(board: HTMLElement, count: number): number[] {
-  const perRow = Math.min(count, PRINTS_PER_ROW)
-  const share = (board.clientWidth - perRow * PRINT_GAP_PX) / perRow
-  if (count !== PRINTS_PER_ROW) return Array(count).fill(share)
-  return [board.clientWidth - PRINT_GAP_PX, share]
-}
-
-/**
- * Sizes a filtered board of few prints so they fill it, and names each
- * enlarged print's width in its sizes attributes so the srcset pick on a
- * high-density screen takes the larger file. CSSOM writes: the CSP forbids
- * style attributes in markup; sizes is a plain content attribute.
- */
-function sizeFewPrints(board: HTMLElement) {
-  clearPrintWidths(board)
-  const shown = boardPrints(board).filter((print) => !print.hidden)
-  if (shown.length > FEW_PRINTS || matchesMedia(ONE_COLUMN_QUERY)) return
-  const shares = printShares(board, shown.length)
-  if (shares.some((share) => share <= 0)) return
-  for (const [index, print] of shown.entries()) {
-    const width = Math.min(
-      shares[index],
-      largestPrintWidth(print),
-      LONE_PRINT_MAX_PX,
-    )
-    print.style.width = `${Math.floor(width)}px`
-    if (shown.length === PRINTS_PER_ROW && index === 0) {
-      print.dataset.ownRow = ''
-    }
-    setPrintSizes(print, `${Math.floor(width)}px`)
-  }
 }
 
 /**
@@ -173,7 +96,7 @@ interface WorkTagProps {
 function WorkTag({ filterId, label, pressed }: WorkTagProps) {
   const { showWork } = usePickState()
   const showFilter = (tag: HTMLButtonElement) => {
-    // The board must show the new filter before the prints are measured.
+    // The board must show the new filter before the prints are found.
     flushSync(() => showWork(filterId === ALL_FILTER ? null : filterId))
     revealPrints(tag)
   }
@@ -193,6 +116,56 @@ function WorkTag({ filterId, label, pressed }: WorkTagProps) {
   )
 }
 
+interface BoardPrintProps {
+  photo: WorkPhoto
+  hidden: boolean
+  lifted: boolean
+  onToggleLift: () => void
+}
+
+/** One print on the board, with our notes over it where we wrote some. */
+function BoardPrint({ photo, hidden, lifted, onToggleLift }: BoardPrintProps) {
+  const notes = notesFor(photo.id)
+  const className = `wz-pin wz-pin-print wz-print wz-work-${photo.id}`
+  if (!notes) {
+    return (
+      <PhotoPrint
+        photo={photo}
+        className={className}
+        sizes={PLAIN_PRINT_SIZES}
+        loading="lazy"
+        hidden={hidden}
+      />
+    )
+  }
+  return (
+    <TracedPrint
+      photo={photo}
+      notes={notes}
+      className={className}
+      sizes={TRACED_PRINT_SIZES}
+      hidden={hidden}
+      lifted={lifted}
+      onToggleLift={onToggleLift}
+    />
+  )
+}
+
+/** Which prints have their notes lifted, by photo id. */
+function useLiftedNotes() {
+  const [liftedIds, setLiftedIds] = useState<readonly string[]>([])
+  const allLifted = liftedIds.length === photoNotes.length
+  const toggle = (photoId: string) =>
+    setLiftedIds((ids) =>
+      ids.includes(photoId)
+        ? ids.filter((id) => id !== photoId)
+        : [...ids, photoId],
+    )
+  const toggleAll = () =>
+    setLiftedIds(allLifted ? [] : photoNotes.map((notes) => notes.photoId))
+  return { liftedIds, allLifted, toggle, toggleAll }
+}
+
 /**
  * Our work (spec S4, #wz-work): the label sheet with its luggage tags beside
  * the board of prints. A tile pick filters the board too; a trade with no
@@ -201,20 +174,10 @@ function WorkTag({ filterId, label, pressed }: WorkTagProps) {
 export function OurWork() {
   const pickState = usePickState()
   const { workTradeId } = pickState
-  const boardRef = useRef<HTMLDivElement>(null)
+  const noteLifts = useLiftedNotes()
   const workTrade = workTradeId ? getTrade(workTradeId) : null
   const filterId = workTradeId && hasTag(workTradeId) ? workTradeId : null
   const shownIds = new Set(workPhotosFor(filterId).map((photo) => photo.id))
-
-  useLayoutEffect(() => {
-    const board = boardRef.current
-    if (!board) return
-    const size = () =>
-      filterId ? sizeFewPrints(board) : clearPrintWidths(board)
-    size()
-    window.addEventListener('resize', size)
-    return () => window.removeEventListener('resize', size)
-  }, [filterId])
 
   return (
     <section id={WORK_SECTION_ID} aria-labelledby="wz-work-title">
@@ -244,6 +207,10 @@ export function OurWork() {
               <p className="wz-work-status" role="status">
                 {statusText(workTrade, shownIds.size)}
               </p>
+              <LiftAll
+                allLifted={noteLifts.allLifted}
+                onPress={noteLifts.toggleAll}
+              />
               <p className="wz-fb-note">{ourWork.facebookNote}</p>
               <a
                 className="wz-fb"
@@ -260,18 +227,16 @@ export function OurWork() {
           <div
             className="wz-prints"
             id={PRINTS_ID}
-            ref={boardRef}
             data-wz-set="work"
             aria-live="polite"
           >
             {workPhotos.map((photo) => (
-              <PhotoPrint
+              <BoardPrint
                 key={photo.id}
                 photo={photo}
-                className={`wz-pin wz-pin-print wz-print wz-work-${photo.id}`}
-                sizes={BOARD_PRINT_SIZES}
-                loading="lazy"
                 hidden={!shownIds.has(photo.id)}
+                lifted={noteLifts.liftedIds.includes(photo.id)}
+                onToggleLift={() => noteLifts.toggle(photo.id)}
               />
             ))}
             <div className="wz-pin wz-work-ask" id="wz-work-ask">

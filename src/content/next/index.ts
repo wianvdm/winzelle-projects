@@ -4,6 +4,7 @@
 export * from './filler.ts'
 export * from './trades.ts'
 export * from './photos.ts'
+export * from './notes.ts'
 export * from './story.ts'
 export * from './contact.ts'
 

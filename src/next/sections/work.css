@@ -66,9 +66,8 @@
   transform: rotate(var(--r, 0deg));
   filter: drop-shadow(0 1px 1px rgba(16, 38, 58, 0.18))
     drop-shadow(2px 4px 4px rgba(16, 38, 58, 0.16));
-  transition:
-    transform 140ms ease,
-    filter 140ms ease;
+  /* The board is what a press changes, so the tags change at once. */
+  transition: none;
 }
 
 .wz-tag[data-kind='all'] {
@@ -226,22 +225,15 @@
   transform: rotate(var(--r, 0deg)) translateY(var(--lift, 0px));
 }
 
-.wz-prints .wz-print[data-own-row] {
-  display: block;
-}
-
 .wz-prints .wz-print[hidden] {
   display: none;
 }
 
 .wz-work-ask {
   position: relative;
-  display: inline-block;
-  width: 260px;
   margin: 6px 20px 36px 0;
   padding: 22px 24px 24px;
   font-size: var(--text-wz-body);
-  vertical-align: top;
   background: var(--color-wz-sheet);
   box-shadow: var(--shadow-wz-note);
   transform: rotate(0.8deg);
@@ -251,42 +243,65 @@
   margin: 0 0 14px;
 }
 
-/* Width, tilt and drop on the board; aspect and crop (spec S4 table). */
+/* The ask closes the board across its own row: its words, then the button. */
+@media (min-width: 1100px) {
+  .wz-work-ask {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 24px;
+    width: calc(100% - 20px);
+  }
+
+  .wz-work-ask p {
+    flex: 1 1 20em;
+    margin: 0;
+  }
+}
+
+/* Tabbing back up to a photo leaves its focus ring clear of the sticky bar. */
+.wz-print-open {
+  scroll-margin-top: 100px;
+}
+
+/* Width, tilt and drop on the board; aspect and crop (spec S4 table). A traced
+   print's key makes its row tall, so a traced print stands wide for its key and
+   the plain print beside it stands larger, to leave no bare board. */
 .wz-work-waterproof-roof {
-  --w: 270px;
+  --w: 324px;
   --r: 1.2deg;
   --ar: 16 / 9;
   --op: 50% 50%;
 }
 .wz-work-kitchenette-l {
-  --w: 245px;
+  --w: 292px;
   --r: -1.1deg;
   --dy: 14px;
   --ar: 4 / 3;
   --op: 50% 50%;
 }
 .wz-work-roof-ridge-sealed {
-  --w: 180px;
+  --w: 269px;
   --r: 1.8deg;
   --ar: 3 / 4;
   --op: 50% 50%;
 }
 .wz-work-wall-facebrick {
-  --w: 250px;
+  --w: 306px;
   --r: 1.3deg;
   --dy: 4px;
   --ar: 3 / 2;
   --op: 50% 0%;
 }
 .wz-work-paving-forecourt {
-  --w: 250px;
+  --w: 316px;
   --r: -0.8deg;
   --dy: 6px;
   --ar: 16 / 9;
   --op: 50% 30%;
 }
 .wz-work-bathroom-basin {
-  --w: 215px;
+  --w: 400px;
   --r: -0.7deg;
   --dy: 16px;
   --ar: 16 / 9;
@@ -313,13 +328,13 @@
   --op: 50% 50%;
 }
 .wz-work-roof-verge-paint {
-  --w: 250px;
+  --w: 306px;
   --r: 1.6deg;
   --ar: 8 / 5;
   --op: 50% 0%;
 }
 .wz-work-paving-kerb {
-  --w: 200px;
+  --w: 320px;
   --r: -1.5deg;
   --dy: 10px;
   --ar: 1 / 1;
@@ -473,8 +488,18 @@ html:has(.wz-lightbox[open]) {
   font-size: var(--text-wz-1);
 }
 
+/* A wide screen's side margin would add to the board beside each row: the
+   label sheet takes the extra width, so the prints keep their rows and sit
+   against the right margin. */
+@media (min-width: 1400px) {
+  .wz-work-board {
+    grid-template-columns: 468px minmax(0, 1fr);
+    margin-right: -96px;
+  }
+}
+
 /* ===== Narrow windows and phones: the label sheet, then the prints two to
-   a row, then the ask ===== */
+   a row, a traced one across it, then the ask ===== */
 @media (max-width: 1099px) {
   #wz-work {
     padding-top: 56px;
@@ -504,6 +529,10 @@ html:has(.wz-lightbox[open]) {
   .wz-prints .wz-print {
     width: calc(50% - 8px);
     margin: 0;
+  }
+
+  .wz-prints .wz-traced {
+    width: 100%;
   }
 
   .wz-prints .wz-work-ask {
