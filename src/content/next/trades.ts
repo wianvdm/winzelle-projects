@@ -446,8 +446,6 @@ export const whatNeedsDoing = {
   /** Template: "Opens WhatsApp with a message about {noun}. ..." */
   whatsappHelperBefore: 'Opens WhatsApp with a message about ',
   whatsappHelperAfter: '. Add your suburb and a photo.',
-  showFixedLabel: 'Show it fixed',
-  showProblemLabel: 'Show the problem',
   pickedSlotLabelDesktop: 'On the sheet',
   pickedSlotLabelNarrow: 'Open below',
 }

@@ -5,7 +5,7 @@
 // on a textured fill, for screenshot comparison against the prototype.
 import { useState } from 'react'
 
-import { trades, whatNeedsDoing, type TradeId } from '../../content/next/trades'
+import { trades, type TradeId } from '../../content/next/trades'
 import '../next.css'
 import './preview.css'
 import { CracksDrawing } from './CracksDrawing'
@@ -23,6 +23,9 @@ import { RoofsDrawing } from './RoofsDrawing'
 import { WallsDrawing } from './WallsDrawing'
 
 type DrawingComponent = typeof PavingDrawing
+
+const SHOW_FIXED_LABEL = 'Show it fixed'
+const SHOW_PROBLEM_LABEL = 'Show the problem'
 
 const DRAWINGS: Record<TradeId, DrawingComponent> = {
   paving: PavingDrawing,
@@ -58,9 +61,7 @@ function LiveCase({
         aria-pressed={fixed}
         onClick={() => setView(fixed ? 'problem' : 'fixed')}
       >
-        {fixed
-          ? whatNeedsDoing.showProblemLabel
-          : whatNeedsDoing.showFixedLabel}
+        {fixed ? SHOW_PROBLEM_LABEL : SHOW_FIXED_LABEL}
       </button>
       <DrawingComponent
         view={view}
