@@ -29,14 +29,14 @@ function samplesOfEdge(edge, [from, to], centre) {
   const outward =
     along.y * (from.x - centre.x) - along.x * (from.y - centre.y) < 0 ? -1 : 1
   const normal = { x: along.y * outward, y: -along.x * outward }
-  return alongEdge(length).map((distance) => {
+  return alongEdge(length).map((distance, place) => {
     const x = from.x + along.x * distance
     const y = from.y + along.y * distance
     const offset = (sign) => ({
       x: x + sign * SAMPLE_OFFSET_PX * normal.x,
       y: y + sign * SAMPLE_OFFSET_PX * normal.y,
     })
-    return { edge, x, y, inside: offset(-1), outside: offset(1) }
+    return { edge, place, x, y, inside: offset(-1), outside: offset(1) }
   })
 }
 
@@ -91,11 +91,12 @@ const edgeReport = (point) => ({
 // of its paper.
 const counts = (point) => clearOfPins(point) && !point.content
 
-// Edges that lie on the board but of which not one point could be counted.
-function blindEdges(points) {
+// Edges with a point on the board, or one that no window could decide, but of
+// which not one point could be counted.
+function blindEdges({ points, undecided }) {
   const keyOf = (point) => `${point.id} ${point.edge}`
   const seen = new Set(points.filter(counts).map(keyOf))
-  const blind = points.filter(
+  const blind = [...points, ...undecided].filter(
     (point) => clearOfPins(point) && !seen.has(keyOf(point)),
   )
   return [
@@ -109,7 +110,7 @@ function gapsIn({ result }) {
   if (!result) return ['no result']
   if (!result.subjects.length) return ['no subject']
   if (!result.points.some(counts)) return ['no counted point']
-  return blindEdges(result.points).map((edge) => `no counted point on ${edge}`)
+  return blindEdges(result).map((edge) => `no counted point on ${edge}`)
 }
 
 function lighterFailure(viewport, lighter) {
@@ -163,6 +164,10 @@ function judgeSize(viewport, entries) {
       points: points.length,
       nearPins: all.length - clear.length,
       content: clear.length - points.length,
+      undecided: results.reduce(
+        (total, result) => total + result.undecided.length,
+        0,
+      ),
       lighter: lighter.count,
       board: results[0]?.board ?? null,
       worst: worst ? edgeReport(worst) : null,
@@ -172,10 +177,11 @@ function judgeSize(viewport, entries) {
 
 function sizeSummary(size) {
   const { viewport, worst, subjects, points, content, lighter, board } = size
+  const { undecided } = size
   const edge = worst
     ? `worst ${worst.ratio}:1 ${worst.selector} ${worst.edge} (${worst.inside} on ${worst.outside})`
     : 'no edge measured'
-  return `${viewport}: ${edge}, ${subjects} subjects, ${points} points, ${content} on content, ${lighter} lighter px, board ${board}`
+  return `${viewport}: ${edge}, ${subjects} subjects, ${points} points, ${content} on content, ${undecided} undecided, ${lighter} lighter px, board ${board}`
 }
 
 function statusOf({ failures, gaps, noSubject }) {

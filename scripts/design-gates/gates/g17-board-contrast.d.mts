@@ -5,6 +5,7 @@ export interface G17Position {
 
 export interface G17Sample extends G17Position {
   edge: 'top' | 'right' | 'bottom' | 'left'
+  place: number
   inside: G17Position
   outside: G17Position
 }
@@ -24,9 +25,15 @@ export interface G17Point {
   pinDistance: number | null
 }
 
+export type G17Undecided = Pick<
+  G17Point,
+  'id' | 'selector' | 'edge' | 'pinDistance'
+>
+
 export interface G17Result {
   subjects: { selector: string }[]
   points: G17Point[]
+  undecided: G17Undecided[]
   lighter: { count: number; positions: G17Position[] }
   board: string | null
 }
@@ -44,6 +51,7 @@ export interface G17Measured {
   points: number
   nearPins: number
   content: number
+  undecided: number
   lighter: number
   board: string | null
   worst: Pick<
