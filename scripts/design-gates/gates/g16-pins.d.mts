@@ -7,6 +7,8 @@ export interface G16Pin {
   covered: boolean
   hit: string | null
   behindModal: boolean
+  /** Covered by the open, hanging site note, on a host outside its sheet. */
+  underSiteNote: boolean
   reason?: string
 }
 
@@ -41,6 +43,8 @@ export interface G16Run {
   covered: number
   unpositioned: number
   behindModal: number
+  /** The pins the open site note covers; absent when there are none. */
+  underSiteNote?: string[]
 }
 
 declare const gate: {
