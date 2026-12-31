@@ -8,6 +8,8 @@ export interface StorySection {
   beforeParagraphs: string[]
   signoffQuote: string
   signoffAuthor: string
+  signoffMotto: string
+  signoffMottoVerse: string
 }
 
 export const storySection: StorySection = {
@@ -23,4 +25,6 @@ export const storySection: StorySection = {
   signoffQuote:
     'Like Joshua crossing the Jordan, we are also faced with uncertainties but the Lord promised us that He will be with us all the way — we need to be “strong and courageous” (Josh 1:9) and He will never forsake us.',
   signoffAuthor: 'The Winzelle family',
+  signoffMotto: 'Wees sterk en vasberade.',
+  signoffMottoVerse: 'Jos 1:9',
 }

@@ -34,28 +34,6 @@
   margin-top: 28px;
 }
 
-.wz-signoff {
-  position: absolute;
-  top: 120px;
-  left: min(800px, calc(100% - 408px));
-  width: 360px;
-  padding: 28px 28px 24px;
-  background: var(--color-wz-sheet);
-  box-shadow: var(--shadow-wz-note);
-  transform: rotate(1.4deg);
-}
-
-.wz-signoff blockquote {
-  margin: 0;
-  font: italic 400 var(--text-wz-3) / 1.45 var(--font-wz-serif);
-}
-
-.wz-signoff p {
-  margin-top: 14px;
-  font-size: var(--text-wz-1);
-  color: var(--color-wz-steel);
-}
-
 /* ===== Contact (spec S6): the pinned WhatsApp card ===== */
 
 #wz-contact {
@@ -584,13 +562,8 @@
     padding: 30px 20px;
   }
 
-  .wz-signoff {
-    position: relative;
-    top: auto;
-    left: auto;
-    width: auto;
-    margin-top: -10px;
-    transform: none;
+  .wz-story-sheet .wz-whatsapp {
+    margin-bottom: 8px;
   }
 
   #wz-contact {
