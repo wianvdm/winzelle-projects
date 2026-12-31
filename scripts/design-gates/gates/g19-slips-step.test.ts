@@ -88,82 +88,160 @@ const moved = (selector: string, boxes: Box[]): Boxes => ({
   [selector]: boxes,
 })
 
+interface Step {
+  transform: string
+  opacity: number
+  shown: boolean
+  inView: boolean
+}
+
+const traced = (transform: string, opacity: number): Step => ({
+  transform,
+  opacity,
+  shown: true,
+  inView: true,
+})
+// Poses as a trace of the landing in Chrome read them.
+const EARLY = traced('matrix(1, 0, 0, 1, -14.0396, -3.5099)', 0.341893)
+const LATE = traced('matrix(1, 0, 0, 1, -4.53232, -1.13308)', 0.787548)
+const LANDED = traced('none', 1)
+const unseen = (step: Step): Step => ({ ...step, inView: false })
+
+const RUN = {
+  frames: ['translate(-16px, -4px) at 0.25', 'none at 1'],
+  direction: 'normal',
+  delay: 0,
+  iterations: 1,
+}
+const LAND = {
+  name: 'wz-land',
+  onDrawing: true,
+  duration: '0.22s',
+  run: RUN as typeof RUN | undefined,
+}
+
+interface Sample {
+  documentScroll: unknown[]
+  frames: unknown[]
+}
+const still = (sample: { frames: unknown[] }): Sample => ({
+  documentScroll: [],
+  ...sample,
+})
+
 interface Press {
-  sample?: { frames: unknown[] }
-  before?: Boxes
-  after?: Boxes
-  choice?: { pressed: string; shown: string }
+  sample: Sample
+  before: Boxes
+  after: Boxes
+  choice: { pressed: string; shown: string }
+  starts: (typeof LAND)[]
+  steps: Step[]
 }
 
 const CHOOSE: Press = {
-  sample: LANDS,
+  sample: still(LANDS),
   before: BEFORE,
   after: AFTER,
   choice: CHOSEN,
+  starts: [LAND],
+  steps: [EARLY, LATE, LANDED],
 }
 const DROP: Press = {
-  sample: STILL,
+  sample: still(STILL),
   before: AFTER,
   after: AFTER,
   choice: DROPPED,
+  starts: [],
+  steps: [LANDED],
 }
+const REDUCED: Press = {
+  ...CHOOSE,
+  sample: still(INSTANT),
+  starts: [],
+  steps: [LANDED],
+}
+// A first frame later than the landing: all is right and none of it was seen.
+const MISSED: Press = { ...CHOOSE, sample: still(INSTANT), steps: [LANDED] }
 
 interface Run {
-  /** The two presses with motion, then the two under reduced motion. */
-  presses?: Press[]
+  /** One press that chooses for every page the landing is watched on. */
+  attempts?: Press[]
+  drop?: Press
+  reduced?: Press
+  reducedDrop?: Press
   atLoad?: { pressed: string; shown: string }
 }
 
-const REAL: Press[] = [CHOOSE, DROP, { ...CHOOSE, sample: INSTANT }, DROP]
-const withPress = (index: number, press: Press) =>
-  REAL.map((real, at) => (at === index ? { ...real, ...press } : real))
-
-function run({ presses = REAL, atLoad = AT_LOAD }: Run = {}) {
+function run({
+  attempts = [CHOOSE],
+  drop = DROP,
+  reduced = REDUCED,
+  reducedDrop = DROP,
+  atLoad = AT_LOAD,
+}: Run = {}) {
+  const presses = [...attempts, drop, reduced, reducedDrop]
   const boxes = presses.flatMap((press) => [press.before, press.after])
-  // Read in this order: at load, after each press, and both again reduced.
-  const [first, second, third, fourth] = presses.map((press) => press.choice)
-  const choices = [atLoad, first, second, atLoad, third, fourth]
+  const records = presses.map(({ starts, steps }) => ({ starts, steps }))
+  const choices = [
+    ...attempts.flatMap((press) => [atLoad, press.choice]),
+    drop.choice,
+    atLoad,
+    reduced.choice,
+    reducedDrop.choice,
+  ]
   const samples = presses.map((press) => press.sample)
   const reaches: unknown[] = []
+  const answer = (expression: string) => {
+    if (expression.includes('delete window.__g19Slips')) return records.shift()
+    if (expression.includes('addEventListener')) return undefined
+    if (expression.includes('Object.fromEntries')) return boxes.shift()
+    return choices.shift()
+  }
   const result = step.run(
     {
-      evaluate: async (expression) =>
-        expression.includes('getBoundingClientRect')
-          ? boxes.shift()
-          : choices.shift(),
+      evaluate: async (expression) => answer(expression),
       call: async () => ({ rest: true, moving: [] }),
       send: async () => null,
       pressId: async () => 1,
       pressPoint: async () => ({ x: 10, y: 10 }),
     },
     {
-      sampleMotion: async () => samples.shift() ?? STILL,
+      sampleMotion: async () => samples.shift() ?? still(STILL),
       reach: async (options) => reaches.push(options),
     },
   )
   return { result, reaches }
 }
 
-const NOT_LANDED = 'the drawing (div.wz-panel-drawing.wz-landing) did not land'
 const AFTER_PRESS = 'G19 after the press: '
+const AFTER_DROP = 'G19 after the second press: '
+const REDUCED_PRESS = 'G19 after the press under reduced motion: '
+const NOT_SEEN = `${AFTER_PRESS}the landing was not seen in 3 attempts`
+const NOT_TOWARDS_REST = `${AFTER_PRESS}the drawing does not go only towards rest and end there`
+const NOT_IN_WINDOW = `${AFTER_PRESS}the landing drawing is hidden or outside the window`
+const AGAIN = { reducedMotion: false }
+const REDUCE = { reducedMotion: true }
+
+const movedIts = (selector: string, ...properties: string[]) =>
+  properties.map((property) => `${selector} moved its ${property}`).join('; ')
+const SLID = ['transform', 'box']
 
 const WRONG_SAMPLES: [string, ReturnType<typeof sampleOf>, string][] = [
-  ['nothing moved', STILL, NOT_LANDED],
-  ['only the page moved', INSTANT, NOT_LANDED],
   [
     'a tag moved beside the drawing',
     sampleOf([PAGE], [landing, slid(TAG)]),
-    `${TAG} moved`,
+    movedIts(TAG, ...SLID),
   ],
-  [
-    'only something else moved',
-    sampleOf([slid(TAG)]),
-    `${TAG} moved; ${NOT_LANDED}`,
-  ],
+  ['only something else moved', sampleOf([slid(TAG)]), movedIts(TAG, ...SLID)],
   [
     'the pressed slip moved',
     sampleOf([PAGE], [landing, slid(SLIP)]),
-    `${SLIP} moved`,
+    movedIts(SLIP, ...SLID),
+  ],
+  [
+    'the drawing moved something the landing does not',
+    sampleOf([PAGE], [{ selector: DRAWING, changed: ['clipPath'] }]),
+    movedIts(DRAWING, 'clipPath'),
   ],
   [
     'the page reflowed in two frames',
@@ -173,7 +251,7 @@ const WRONG_SAMPLES: [string, ReturnType<typeof sampleOf>, string][] = [
   [
     'the tray slid instead of reflowing',
     sampleOf([slid(TRAY)], [landing]),
-    `${TRAY} moved`,
+    movedIts(TRAY, 'transform'),
   ],
 ]
 
@@ -215,99 +293,221 @@ const WRONG_PLACES: [string, Boxes, string][] = [
   ],
 ]
 
+const WRONG_STARTS: [string, (typeof LAND)[], string][] = [
+  ['no animation started', [], 'saw none'],
+  [
+    'another animation started',
+    [{ ...LAND, name: 'wz-fade' }],
+    'saw wz-fade on the drawing',
+  ],
+  [
+    'the landing ran on something else',
+    [{ ...LAND, onDrawing: false }],
+    'saw wz-land on something else',
+  ],
+  ['the landing was slower', [{ ...LAND, duration: '0.6s' }], 'for 0.6s'],
+  ['a second animation started', [LAND, LAND], 'for 0.22s, wz-land'],
+  [
+    'the keyframes move nothing',
+    [{ ...LAND, run: { ...RUN, frames: ['none at 1', 'none at 1'] } }],
+    'wz-land runs none at 1 to none at 1',
+  ],
+  [
+    'the landing runs backwards',
+    [{ ...LAND, run: { ...RUN, direction: 'reverse' } }],
+    'reverse, delay 0',
+  ],
+  [
+    'the landing is held back',
+    [{ ...LAND, run: { ...RUN, delay: 500 } }],
+    'delay 500',
+  ],
+]
+
+const WRONG_STEPS: [string, Step[], string][] = [
+  ['the landing is frozen', [EARLY, EARLY, EARLY], NOT_TOWARDS_REST],
+  ['the landing moves away', [LATE, EARLY, LANDED], NOT_TOWARDS_REST],
+  [
+    'the drawing leaves its path',
+    [traced('matrix(1, 0, 0, 1, -40, 0)', 0.5), LANDED],
+    NOT_TOWARDS_REST,
+  ],
+  [
+    'the drawing is scaled',
+    [traced('matrix(2, 0, 0, 2, 0, 0)', 0.5), LANDED],
+    NOT_TOWARDS_REST,
+  ],
+  ['the drawing was never traced', [], NOT_TOWARDS_REST],
+  ['the landing is out of the window', [unseen(EARLY), LANDED], NOT_IN_WINDOW],
+  [
+    'the drawing is hidden while it moves',
+    [{ ...EARLY, shown: false }, LANDED],
+    NOT_IN_WINDOW,
+  ],
+]
+
 describe("G19's slips step", () => {
   it('returns four samples for presses shaped like real ones', async () => {
     const { result, reaches } = run()
     await expect(result).resolves.toMatchObject([
-      { name: 'slips', sample: LANDS },
-      { name: 'slips drop', sample: STILL },
-      { name: 'slips reduced', sample: INSTANT },
-      { name: 'slips drop reduced', sample: STILL },
+      { name: 'slips', sample: CHOOSE.sample },
+      { name: 'slips drop', sample: DROP.sample },
+      { name: 'slips reduced', sample: REDUCED.sample },
+      { name: 'slips drop reduced', sample: DROP.sample },
     ])
-    expect(reaches).toEqual([{ reducedMotion: true }])
+    expect(reaches).toEqual([REDUCE])
   })
 
-  it.each(WRONG_SAMPLES)('throws when %s', async (_case, sample, problem) => {
-    await expect(
-      run({ presses: withPress(0, { sample }) }).result,
-    ).rejects.toThrow(new Error(`${AFTER_PRESS}${problem}`))
+  it.each(WRONG_SAMPLES)('throws when %s', async (_case, frames, problem) => {
+    const attempts = [{ ...CHOOSE, sample: still(frames) }]
+    await expect(run({ attempts }).result).rejects.toThrow(
+      new Error(`${AFTER_PRESS}${problem}`),
+    )
   })
 
   it.each(WRONG_PLACES)('throws when %s', async (_case, after, selector) => {
     await expect(
-      run({ presses: withPress(0, { after }) }).result,
+      run({ attempts: [{ ...CHOOSE, after }] }).result,
     ).rejects.toThrow(`${AFTER_PRESS}${selector} changed place or size`)
   })
 
-  const stacked = (after: Boxes) =>
-    REAL.map((press, at) => {
-      const chooses = at % 2 === 0
-      return {
-        ...press,
-        before: chooses ? STACKED_BEFORE : after,
-        after,
-      }
-    })
+  it.each(WRONG_STARTS)('throws when %s', async (_case, starts, message) => {
+    const { result, reaches } = run({ attempts: [{ ...CHOOSE, starts }] })
+    await expect(result).rejects.toThrow(message)
+    // A fault earns no second page.
+    expect(reaches).toEqual([])
+  })
+
+  it.each(WRONG_STEPS)('throws when %s', async (_case, steps, message) => {
+    const { result, reaches } = run({ attempts: [{ ...CHOOSE, steps }] })
+    await expect(result).rejects.toThrow(message)
+    expect(reaches).toEqual([])
+  })
+
+  const scrolled = (steps: Step[]): Press => ({
+    ...CHOOSE,
+    sample: { ...CHOOSE.sample, documentScroll: [{ t: 0, y: 900 }] },
+    steps,
+  })
+
+  it('lets a scrolling press bring the drawing into the window by rest', async () => {
+    const attempts = [scrolled([unseen(EARLY), unseen(LATE), LANDED])]
+    await expect(run({ attempts }).result).resolves.toHaveLength(4)
+  })
+
+  it('throws when a scrolling press leaves the drawing outside the window', async () => {
+    const attempts = [scrolled([unseen(EARLY), unseen(LANDED)])]
+    await expect(run({ attempts }).result).rejects.toThrow(NOT_IN_WINDOW)
+  })
+
+  it.each([
+    ['no frame caught the landing', MISSED],
+    [
+      'the animation was gone at its start event',
+      { ...MISSED, starts: [{ ...LAND, run: undefined }] },
+    ],
+    [
+      'the sampler saw no landing',
+      { ...CHOOSE, sample: still(sampleOf([PAGE])) },
+    ],
+  ])('tries a fresh page when %s', async (_case, missed) => {
+    const { result, reaches } = run({ attempts: [missed, CHOOSE] })
+    await expect(result).resolves.toHaveLength(4)
+    expect(reaches).toEqual([AGAIN, REDUCE])
+  })
+
+  it.each([
+    ['only the page moved', MISSED],
+    ['nothing moved', { ...MISSED, sample: still(STILL), before: AFTER }],
+  ])('throws on the third miss when %s', async (_case, missed) => {
+    const { result, reaches } = run({ attempts: [missed, missed, missed] })
+    await expect(result).rejects.toThrow(NOT_SEEN)
+    expect(reaches).toEqual([AGAIN, AGAIN])
+  })
+
+  it('throws at once on a fault that follows a miss', async () => {
+    const attempts = [MISSED, { ...CHOOSE, steps: [LATE, EARLY, LANDED] }]
+    await expect(run({ attempts }).result).rejects.toThrow(NOT_TOWARDS_REST)
+  })
+
+  const stacked = (after: Boxes) => ({
+    attempts: [{ ...CHOOSE, before: STACKED_BEFORE, after }],
+    drop: { ...DROP, before: after, after },
+    reduced: { ...REDUCED, before: STACKED_BEFORE, after },
+    reducedDrop: { ...DROP, before: after, after },
+  })
 
   it('lets the stacked sheet follow the status line', async () => {
-    await expect(
-      run({ presses: stacked(STACKED_AFTER) }).result,
-    ).resolves.toHaveLength(4)
+    await expect(run(stacked(STACKED_AFTER)).result).resolves.toHaveLength(4)
   })
 
   it('throws when the stacked sheet moves by more than the status line', async () => {
     const after = { ...STACKED_AFTER, '#wz-panel': [sheetAt(0, 1500)] }
-    await expect(run({ presses: stacked(after) }).result).rejects.toThrow(
+    await expect(run(stacked(after)).result).rejects.toThrow(
       `${AFTER_PRESS}#wz-panel changed place or size`,
     )
   })
 
   it('throws when a measured part is gone from the page', async () => {
-    const presses = withPress(0, {
-      before: { ...BEFORE, '.wz-tile': [] },
-      after: { ...AFTER, '.wz-tile': [] },
-    })
-    await expect(run({ presses }).result).rejects.toThrow(
+    const attempts = [
+      {
+        ...CHOOSE,
+        before: { ...BEFORE, '.wz-tile': [] },
+        after: { ...AFTER, '.wz-tile': [] },
+      },
+    ]
+    await expect(run({ attempts }).result).rejects.toThrow(
       `${AFTER_PRESS}.wz-tile is not on the page as before`,
     )
   })
 
   it('throws when the page is said to move and its height did not change', async () => {
-    const presses = withPress(1, { sample: INSTANT })
-    await expect(run({ presses }).result).rejects.toThrow(
-      new Error('G19 after the second press: html moved'),
-    )
-  })
-
-  it('throws when a drawing lands on the second press', async () => {
-    const presses = withPress(1, { sample: sampleOf([landing]) })
-    await expect(run({ presses }).result).rejects.toThrow(
-      new Error(`G19 after the second press: ${DRAWING} moved`),
-    )
-  })
-
-  it('throws when a drawing lands under reduced motion', async () => {
-    const presses = withPress(2, { sample: LANDS })
-    await expect(run({ presses }).result).rejects.toThrow(
-      new Error(`G19 after the press under reduced motion: ${DRAWING} moved`),
+    const drop = { ...DROP, sample: still(INSTANT) }
+    await expect(run({ drop }).result).rejects.toThrow(
+      new Error(`${AFTER_DROP}html moved`),
     )
   })
 
   it.each([
     [
+      'a drawing moves on the second press',
+      { drop: { ...DROP, sample: still(sampleOf([landing])) } },
+      `${AFTER_DROP}${movedIts(DRAWING, 'transform', 'opacity', 'box')}`,
+    ],
+    [
+      'an animation starts on the second press',
+      { drop: { ...DROP, starts: [LAND] } },
+      `${AFTER_DROP}wz-land started on the sheet`,
+    ],
+    [
+      'a drawing moves under reduced motion',
+      { reduced: { ...REDUCED, sample: still(LANDS) } },
+      `${REDUCED_PRESS}${movedIts(DRAWING, 'transform', 'opacity', 'box')}`,
+    ],
+    [
+      'the landing starts under reduced motion',
+      { reduced: { ...REDUCED, starts: [LAND] } },
+      `${REDUCED_PRESS}wz-land started on the sheet`,
+    ],
+  ])('throws when %s', async (_case, options, message) => {
+    await expect(run(options).result).rejects.toThrow(new Error(message))
+  })
+
+  it.each([
+    [
       'the slip is not pressed afterwards',
-      { presses: withPress(0, { choice: { ...CHOSEN, pressed: 'false' } }) },
+      { attempts: [{ ...CHOOSE, choice: { ...CHOSEN, pressed: 'false' } }] },
       AFTER_PRESS,
     ],
     [
       'the sheet does not show the trade afterwards',
-      { presses: withPress(0, { choice: { ...CHOSEN, shown: 'paving' } }) },
+      { attempts: [{ ...CHOOSE, choice: { ...CHOSEN, shown: 'paving' } }] },
       AFTER_PRESS,
     ],
     [
       'the slip stays pressed after the second press',
-      { presses: withPress(1, { choice: CHOSEN }) },
-      'G19 after the second press: ',
+      { drop: { ...DROP, choice: CHOSEN } },
+      AFTER_DROP,
     ],
     [
       'a slip was already chosen at load',

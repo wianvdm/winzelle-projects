@@ -1,4 +1,5 @@
 interface Sample {
+  documentScroll: unknown[]
   frames: unknown[]
 }
 

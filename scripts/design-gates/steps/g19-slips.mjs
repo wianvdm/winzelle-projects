@@ -1,13 +1,16 @@
 // The verdict counts movers and never names them, so this step proves that the
-// right thing moved. A press that chooses a slip lands the new drawing; the
-// press that drops it moves nothing. The words around them may reflow at once,
-// which the sampler reports as the page or the tray moving, so what those
-// movers can hide is measured before and after.
+// right thing moved and that it shows. A press that chooses a slip lands the
+// new drawing; the press that drops it moves nothing. The words around them may
+// reflow at once, which the sampler reports as the page or the tray moving, so
+// what those movers can hide is measured before and after.
 const SLIP = '.wz-symptom-slip[data-symptom="water"]'
 const PRESS_SLIP = { press: SLIP }
 const SAMPLE = { ms: 800 }
 const LANDING = 'div.wz-panel-drawing.wz-landing'
-// What may move in one instant frame, when its height changes, by the last
+// The properties the landing may change. Anything else that moves, by element
+// or by property, is a second thing.
+const LANDING_MAY = ['transform', 'opacity', 'box']
+// What may reflow in one instant frame, when its height changes, by the last
 // step of its path; the value finds it among the measured boxes.
 const REFLOWING = {
   html: 'html',
@@ -60,6 +63,83 @@ const AT_LOAD = { pressed: 'false', shown: 'paving' }
 const CHOSEN = { pressed: 'true', shown: 'damp' }
 const DROPPED = { pressed: 'false', shown: 'damp' }
 
+const CHOOSE = { when: 'after the press', choice: CHOSEN, lands: true }
+const DROP = { when: 'after the second press', choice: DROPPED, lands: false }
+const REDUCED_CHOOSE = {
+  when: 'after the press under reduced motion',
+  choice: CHOSEN,
+  lands: false,
+}
+const REDUCED_DROP = {
+  when: 'after the second press under reduced motion',
+  choice: DROPPED,
+  lands: false,
+}
+
+// The keyframes in trades.css, as Chrome prints them, run once and forwards. A
+// start event alone proves none of that shows.
+const DRAWING = '#wz-panel .wz-panel-drawing'
+const ANIMATION = 'wz-land'
+const DURATION = '0.22s'
+const RUN = {
+  frames: ['translate(-16px, -4px) at 0.25', 'none at 1'],
+  direction: 'normal',
+  delay: 0,
+  iterations: 1,
+}
+const FROM = { x: -16, y: -4, opacity: 0.25 }
+const TO = { x: 0, y: 0, opacity: 1 }
+const SIDES = Object.keys(TO)
+const MAX_ATTEMPTS = 3
+// Every animation that starts on the sheet, and the drawing's pose in every
+// frame: a stronger style rule or a second animation can override keyframes
+// that read right.
+const LISTEN = `(() => {
+  const record = { starts: [], steps: [] }
+  record.listener = ({ animationName, target }) => {
+    if (!target.closest('#wz-panel')) return
+    const effect = target
+      .getAnimations()
+      .find((animation) => animation.animationName === animationName)?.effect
+    record.starts.push({
+      name: animationName,
+      onDrawing: target.matches('${DRAWING}'),
+      duration: getComputedStyle(target).animationDuration,
+      run: effect && {
+        frames: effect.getKeyframes().map((frame) => frame.transform + ' at ' + frame.opacity),
+        direction: effect.getTiming().direction,
+        delay: effect.getTiming().delay,
+        iterations: effect.getTiming().iterations,
+      },
+    })
+  }
+  const trace = () => {
+    const drawing = document.querySelector('#wz-panel .wz-landing')
+    if (drawing) {
+      const { transform, opacity } = getComputedStyle(drawing)
+      const box = drawing.getBoundingClientRect()
+      record.steps.push({
+        transform,
+        opacity: Number(opacity),
+        shown: window.__probe.shared.isShown(drawing),
+        inView: box.bottom > 0 && box.right > 0 &&
+          box.top < innerHeight && box.left < innerWidth,
+      })
+    }
+    record.frame = requestAnimationFrame(trace)
+  }
+  document.addEventListener('animationstart', record.listener, true)
+  trace()
+  window.__g19Slips = record
+})()`
+const READ_RECORD = `(() => {
+  const { starts, steps, listener, frame } = window.__g19Slips
+  document.removeEventListener('animationstart', listener, true)
+  cancelAnimationFrame(frame)
+  delete window.__g19Slips
+  return { starts, steps }
+})()`
+
 // A mover's selector is the path to it, ending in the element itself.
 const nameOf = (selector) =>
   selector
@@ -92,40 +172,37 @@ async function hoverSlip(page) {
 
 const heightOf = (boxes, selector) => boxes[selector][0].h
 
+const isReflow = (mover) => nameOf(mover.selector) in REFLOWING
+
+function mayChange(mover, lands) {
+  if (isReflow(mover)) return ['box']
+  return lands && nameOf(mover.selector) === LANDING ? LANDING_MAY : []
+}
+
+function moverProblems(sample, lands) {
+  const strays = sample.frames
+    .flatMap((frame) => frame.movers)
+    .flatMap((mover) =>
+      mover.changed
+        .filter((property) => !mayChange(mover, lands).includes(property))
+        .map((property) => `${mover.selector} moved its ${property}`),
+    )
+  return [...new Set(strays)]
+}
+
 function reflowProblems(sample, { before, after }) {
-  const frames = sample.frames.filter((frame) =>
-    frame.movers.some((mover) => nameOf(mover.selector) in REFLOWING),
-  )
+  const frames = sample.frames.filter((frame) => frame.movers.some(isReflow))
   const problems = frames
     .flatMap((frame) => frame.movers)
-    .filter((mover) => nameOf(mover.selector) in REFLOWING)
+    .filter(isReflow)
     .filter((mover) => {
       const measured = REFLOWING[nameOf(mover.selector)]
       const grew = heightOf(after, measured) - heightOf(before, measured)
-      const onlyBox = mover.changed.join() === 'box'
-      return !onlyBox || Math.abs(grew) <= STILL_PX
+      return Math.abs(grew) <= STILL_PX
     })
     .map((mover) => `${mover.selector} moved`)
   if (frames.length > 1)
     problems.push(`the layout changed in ${frames.length} frames, not one`)
-  return problems
-}
-
-function moverProblems(sample, lands) {
-  const movers = sample.frames.flatMap((frame) => frame.movers)
-  const others = movers.filter((mover) => {
-    const name = nameOf(mover.selector)
-    if (name in REFLOWING) return false
-    return !(lands && name === LANDING)
-  })
-  const problems = [...new Set(others.map((mover) => mover.selector))].map(
-    (selector) => `${selector} moved`,
-  )
-  const landed = movers.some(
-    (mover) =>
-      nameOf(mover.selector) === LANDING && mover.changed.includes('transform'),
-  )
-  if (lands && !landed) problems.push(`the drawing (${LANDING}) did not land`)
   return problems
 }
 
@@ -173,8 +250,10 @@ function placeProblems({ before, after }) {
 async function pressSlip(page, context, press) {
   await hoverSlip(page)
   const before = await page.evaluate(BOXES)
+  await page.evaluate(LISTEN)
   const sample = await context.sampleMotion(PRESS_SLIP, SAMPLE)
   await rest(page)
+  const record = await page.evaluate(READ_RECORD)
   const boxes = { before, after: await page.evaluate(BOXES) }
   await expectChoice(page, press.choice, press.when)
   const problems = [
@@ -184,31 +263,123 @@ async function pressSlip(page, context, press) {
   ]
   if (problems.length)
     throw new Error(`G19 ${press.when}: ${problems.join('; ')}`)
-  return { name: press.name, sample }
+  return { sample, ...record }
 }
 
-async function pressTwice(page, context, mode) {
-  await expectChoice(page, AT_LOAD, `before the press${mode.when}`)
-  const choose = await pressSlip(page, context, {
-    name: `slips${mode.name}`,
-    when: `after the press${mode.when}`,
-    choice: CHOSEN,
-    lands: mode.animated,
-  })
-  const drop = await pressSlip(page, context, {
-    name: `slips drop${mode.name}`,
-    when: `after the second press${mode.when}`,
-    choice: DROPPED,
-    lands: false,
-  })
-  return [choose, drop]
+// A press that lands nothing: no animation may start on the sheet.
+async function pressStill(page, context, press) {
+  const { sample, starts } = await pressSlip(page, context, press)
+  if (starts.length)
+    throw new Error(
+      `G19 ${press.when}: ${starts.map((start) => start.name).join(', ')} started on the sheet`,
+    )
+  return sample
 }
 
-const MOTION = { name: '', when: '', animated: true }
-const REDUCED = {
-  name: ' reduced',
-  when: ' under reduced motion',
-  animated: false,
+const runText = ({ frames, direction, delay, iterations }) =>
+  `${frames.join(' to ')}, ${direction}, delay ${delay}, iterations ${iterations}`
+
+const startText = ({ name, onDrawing, duration }) =>
+  `${name} on ${onDrawing ? 'the drawing' : 'something else'} for ${duration}`
+
+// An animation already gone at its start event has no run to read; sawLanding
+// then counts the attempt as one that saw nothing.
+function expectStarted(starts) {
+  const wanted = startText({
+    name: ANIMATION,
+    onDrawing: true,
+    duration: DURATION,
+  })
+  const seen = starts.map(startText).join(', ') || 'none'
+  if (seen !== wanted)
+    throw new Error(
+      `G19 ${CHOOSE.when}: expected one start, ${wanted}, saw ${seen}`,
+    )
+  const [{ run }] = starts
+  if (run && runText(run) !== runText(RUN))
+    throw new Error(
+      `G19 ${CHOOSE.when}: ${ANIMATION} runs ${runText(run)}; expected ${runText(RUN)}`,
+    )
+}
+
+// NaN for any transform but a plain shift.
+function poseOf({ transform, opacity }) {
+  if (transform === 'none') return { x: 0, y: 0, opacity }
+  const shift = /^matrix\(1, 0, 0, 1, ([\d.e+-]+), ([\d.e+-]+)\)$/.exec(
+    transform,
+  )
+  return { x: Number(shift?.[1] ?? NaN), y: Number(shift?.[2] ?? NaN), opacity }
+}
+
+const isPartway = (pose) =>
+  SIDES.some((side) => pose[side] > FROM[side] && pose[side] < TO[side])
+
+function expectOnlyTowardsRest(steps) {
+  const poses = steps.map(poseOf)
+  const astray = poses.some((pose, index) => {
+    const last = poses[index - 1] ?? FROM
+    return !SIDES.every(
+      (side) => pose[side] >= last[side] && pose[side] <= TO[side],
+    )
+  })
+  const end = poses.at(-1)
+  if (!astray && end && SIDES.every((side) => end[side] === TO[side])) return
+  const path = steps.map((step) => `${step.transform} at ${step.opacity}`)
+  throw new Error(
+    `G19 ${CHOOSE.when}: the drawing does not go only towards rest and end there: ${path.join(', ') || 'never traced'}`,
+  )
+}
+
+// Where the press scrolls the page, as on one column, the scroll is still
+// carrying the sheet in while the drawing lands, so there the drawing has to be
+// in the window once the page rests.
+function expectInWindow(sample, steps) {
+  const moving = steps.filter((step) => isPartway(poseOf(step)))
+  const watched = sample.documentScroll.length ? steps.slice(-1) : moving
+  if (
+    moving.every((step) => step.shown) &&
+    watched.every((step) => step.inView)
+  )
+    return
+  throw new Error(
+    `G19 ${CHOOSE.when}: the landing drawing is hidden or outside the window`,
+  )
+}
+
+const hasLandingMoved = (sample) =>
+  sample.frames
+    .flatMap((frame) => frame.movers)
+    .some(
+      (mover) =>
+        nameOf(mover.selector) === LANDING &&
+        mover.changed.includes('transform'),
+    )
+
+// False only where nothing is wrong and yet no frame caught the landing.
+function sawLanding({ sample, starts, steps }) {
+  expectStarted(starts)
+  expectOnlyTowardsRest(steps)
+  expectInWindow(sample, steps)
+  return (
+    Boolean(starts[0].run) &&
+    hasLandingMoved(sample) &&
+    steps.map(poseOf).some(isPartway)
+  )
+}
+
+// The landing counts from the press, so a first frame slower than it hides a
+// right one, as a loaded computer shows. Only that earns a fresh page; a fault
+// throws at once.
+async function watchLanding(page, context) {
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    if (attempt > 1) await context.reach({ reducedMotion: false })
+    await expectChoice(page, AT_LOAD, 'before the press')
+    const opening = await pressSlip(page, context, CHOOSE)
+    if (sawLanding(opening)) return opening.sample
+  }
+  throw new Error(
+    `G19 ${CHOOSE.when}: the landing was not seen in ${MAX_ATTEMPTS} attempts: ${ANIMATION} started, but no frame caught the drawing partway`,
+  )
 }
 
 export default {
@@ -216,10 +387,18 @@ export default {
   sizes: [1280, 1440, 390],
   states: ['load'],
   async run(page, context) {
-    const moving = await pressTwice(page, context, MOTION)
+    const chosen = await watchLanding(page, context)
+    const dropped = await pressStill(page, context, DROP)
     // Reaching the state loads the page again, so no slip is chosen again.
     await context.reach({ reducedMotion: true })
-    const reduced = await pressTwice(page, context, REDUCED)
-    return [...moving, ...reduced]
+    await expectChoice(page, AT_LOAD, 'before the press under reduced motion')
+    const reduced = await pressStill(page, context, REDUCED_CHOOSE)
+    const reducedDrop = await pressStill(page, context, REDUCED_DROP)
+    return [
+      { name: 'slips', sample: chosen },
+      { name: 'slips drop', sample: dropped },
+      { name: 'slips reduced', sample: reduced },
+      { name: 'slips drop reduced', sample: reducedDrop },
+    ]
   },
 }
