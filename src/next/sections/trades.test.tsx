@@ -456,20 +456,40 @@ describe('Explorer sheet', () => {
     },
   )
 
-  it('toggles the drawing between the problem and the fixed view', () => {
+  it('lays the fixed drawing over the problem and pulls it across', () => {
     renderBoard()
-    const toggle = within(panel()).getByRole('button', {
-      name: 'Show it fixed',
+    const sheet = within(panel())
+    const { problemNote, fixedNote } = getTrade('paving').drawing
+    const strip = () => panel().querySelector('.wz-drawing-note')?.textContent
+    const problem = sheet.getByRole('button', {
+      name: 'The problem, shown now',
     })
-    const drawing = panel().querySelector('.wz-canvas svg') as SVGElement
-    expect(toggle.getAttribute('aria-pressed')).toBe('false')
-    expect(drawing.getAttribute('data-state')).toBe('problem')
+    const fixed = sheet.getByRole('button', {
+      name: 'Fixed: pull the film over to see it fixed',
+    })
+    const layers = [...panel().querySelectorAll('.wz-canvas [data-state]')]
+    expect(layers.map((layer) => layer.getAttribute('data-state'))).toEqual([
+      'problem',
+      'fixed',
+    ])
+    expect(problem.getAttribute('aria-pressed')).toBe('true')
+    expect(fixed.getAttribute('aria-pressed')).toBe('false')
+    expect(strip()).toBe(problemNote)
 
-    fireEvent.click(toggle)
+    fireEvent.click(fixed)
 
-    expect(toggle.getAttribute('aria-pressed')).toBe('true')
-    expect(toggle.textContent).toBe('Show the problem')
-    expect(drawing.getAttribute('data-state')).toBe('fixed')
+    expect(problem.getAttribute('aria-pressed')).toBe('false')
+    expect(fixed.getAttribute('aria-pressed')).toBe('true')
+    expect(fixed.getAttribute('aria-label')).toBe('Fixed, shown now')
+    expect(strip()).toBe(fixedNote)
+    // The film moves; neither layer changes its view.
+    expect(layers.map((layer) => layer.getAttribute('data-state'))).toEqual([
+      'problem',
+      'fixed',
+    ])
+    expect(
+      sheet.queryByRole('button', { name: /Show it fixed|Show the problem/ }),
+    ).toBeNull()
   })
 })
 
