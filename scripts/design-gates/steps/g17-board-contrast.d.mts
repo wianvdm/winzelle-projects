@@ -9,7 +9,9 @@ declare const step: {
       call(name: string, ...args: unknown[]): Promise<unknown>
       send(method: string, params: unknown): Promise<unknown>
     },
-    context: { viewport: { height: number } },
+    context: {
+      viewport: { width?: number; height: number; mobile?: boolean }
+    },
   ): Promise<G17Result>
 }
 

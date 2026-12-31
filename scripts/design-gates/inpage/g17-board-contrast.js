@@ -136,7 +136,15 @@
     return { x: at('x'), y: at('y'), radius: width / 2 }
   }
 
-  async function scan() {
+  const countMatches = (names, filter) =>
+    Object.fromEntries(
+      names.map((name) => [
+        name,
+        [...document.querySelectorAll(name)].filter(filter).length,
+      ]),
+    )
+
+  async function scan(names = []) {
     await frame()
     await frame()
     const papers = paperColours()
@@ -150,12 +158,17 @@
       subjects: [...subjects].map(([id, { element }]) => ({
         id,
         selector: selectorOf(element),
+        named: names.find((name) => element.matches(name)),
         corners: cornersOf(element),
       })),
       pins: [...document.querySelectorAll('.wz-pin')]
         .filter(isShown)
         .map(pinOf)
         .filter(Boolean),
+      // Also the named elements that are no subject or not shown, so that none
+      // goes unseen.
+      total: countMatches(names, Boolean),
+      shown: countMatches(names, isShown),
     }
   }
 
@@ -273,15 +286,16 @@
     }
   }
 
-  async function decode(base64) {
+  async function decode(base64, scale = 1) {
     const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))
     const bitmap = await createImageBitmap(
       new Blob([bytes], { type: 'image/png' }),
       { colorSpaceConversion: 'none' },
     )
-    if (bitmap.width !== innerWidth || bitmap.height !== innerHeight)
+    const [width, height] = [innerWidth * scale, innerHeight * scale]
+    if (bitmap.width !== width || bitmap.height !== height)
       throw new Error(
-        `capture is ${bitmap.width}x${bitmap.height}, window ${innerWidth}x${innerHeight}`,
+        `capture is ${bitmap.width}x${bitmap.height}, not ${width}x${height}`,
       )
     const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
     const context = canvas.getContext('2d', { willReadFrequently: true })
@@ -289,8 +303,9 @@
     return context.getImageData(0, 0, bitmap.width, bitmap.height)
   }
 
-  function pixelAt(image, { x, y }) {
-    const at = (Math.floor(y) * image.width + Math.floor(x)) * 4
+  // The spot in CSS pixels, the image in device pixels.
+  function pixelAt(image, { x, y }, scale = 1) {
+    const at = (Math.floor(y * scale) * image.width + Math.floor(x * scale)) * 4
     const [r, g, b] = image.data.subarray(at, at + 3)
     return { r, g, b, a: 1 }
   }
@@ -331,9 +346,39 @@
       : ratio
   }
 
+  const lightness = (colour) => contrast(colour, BLACK)
+
+  // The darkest pixel across the edge is the line. One that is not darker than
+  // both the paper and the board beside it is no line, and reads 1.
+  function lineReading(pixels, { inside, outside }) {
+    const [darkest] = [...pixels].sort((a, b) => lightness(a) - lightness(b))
+    const isLine = [inside, outside].every(
+      (beside) => lightness(darkest) < lightness(beside),
+    )
+    return {
+      ratio: isLine ? contrast(darkest, outside) : 1,
+      colour: hex(darkest),
+    }
+  }
+
+  // The lines of named edges, with the board and the paper beside each from
+  // the same capture at another device scale.
+  async function readLines(shot, { samples, scale }) {
+    const image = await decode(shot, scale)
+    const pixel = (spot) => pixelAt(image, spot, scale)
+    return samples.map(({ inside, outside, across }) => {
+      const beside = { inside: pixel(inside), outside: pixel(outside) }
+      const reading = lineReading(across.map(pixel), beside)
+      return { scale, ...reading, outside: hex(beside.outside) }
+    })
+  }
+
+  // The viewport corners of subjects already scanned.
+  const boxes = (ids) => ids.map((id) => cornersOf(subjects.get(id).element))
+
   async function decodePair(pair) {
     const [board, plain] = await Promise.all(
-      [pair.board, pair.plain].map(decode),
+      [pair.board, pair.plain].map((shot) => decode(shot)),
     )
     return { board, plain }
   }
@@ -353,6 +398,12 @@
         ratio: paperContrast(inside, outside),
         inside: hex(inside),
         outside: hex(outside),
+        ...(sample.across && {
+          line: lineReading(
+            sample.across.map((spot) => pixelAt(page, spot)),
+            { inside, outside },
+          ),
+        }),
       }
     })
     const flat = { x: innerWidth * FLAT_POINT.x, y: innerHeight * FLAT_POINT.y }
@@ -370,5 +421,7 @@
     strip,
     restore,
     read,
+    boxes,
+    readLines,
   })
 })()

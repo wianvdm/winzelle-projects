@@ -10,6 +10,31 @@ export interface G17Sample extends G17Position {
   outside: G17Position
 }
 
+export interface G17LineEdge {
+  element: string
+  edge: G17Sample['edge']
+  size: number
+  scale: number
+}
+
+export interface G17LineReading {
+  ratio: number
+  colour: string
+}
+
+export interface G17ScaledLineReading extends G17LineReading {
+  scale: number
+  outside: string
+}
+
+export interface G17Inked {
+  id: number
+  selector: string
+  named: string
+  edge: string
+  places: number
+}
+
 export interface G17Pin extends G17Position {
   radius: number
 }
@@ -23,6 +48,10 @@ export interface G17Point {
   inside: string
   outside: string
   pinDistance: number | null
+  named?: string
+  place?: number
+  line?: G17LineReading
+  scaledLine?: G17ScaledLineReading
 }
 
 export type G17Undecided = Pick<
@@ -34,6 +63,10 @@ export interface G17Result {
   subjects: { selector: string }[]
   points: G17Point[]
   undecided: G17Undecided[]
+  inked: G17Inked[]
+  // How many elements, and how many shown ones, answer each named selector.
+  total: Record<string, number>
+  shown: Record<string, number>
   lighter: { count: number; positions: G17Position[] }
   board: string | null
 }
@@ -43,6 +76,19 @@ export interface G17Entry {
   state: string
   size: number
   result: G17Result | null
+}
+
+export interface G17InkLine {
+  selector: string
+  edge: string
+  scale: number
+  ratioAtScale1: number | null
+  ratio: number | null
+  line: string | null
+  outside: string | null
+  paper: { low: number; high: number } | null
+  read: number
+  skipped: number
 }
 
 export interface G17Measured {
@@ -58,6 +104,7 @@ export interface G17Measured {
     G17Point,
     'selector' | 'edge' | 'ratio' | 'inside' | 'outside'
   > | null
+  inkLines: G17InkLine[]
 }
 
 export interface G17Failure {
@@ -70,6 +117,17 @@ export interface G17Failure {
 }
 
 export declare const SIZES: number[]
+
+export declare const INK_LINE_EDGES: G17LineEdge[]
+
+export declare function inkLineEntry(
+  item: { named?: string; edge: string },
+  size: number,
+): G17LineEdge | undefined
+
+export declare function acrossEdge(
+  sample: Pick<G17Sample, 'x' | 'y' | 'inside' | 'outside'>,
+): G17Position[]
 
 export declare function edgeSamples(corners: G17Position[]): G17Sample[]
 
