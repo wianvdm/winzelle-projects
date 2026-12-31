@@ -149,6 +149,15 @@
     point.y >= 0 &&
     point.y < innerHeight
 
+  // Whether the open note, hanging over the page, is what lies on a pin of
+  // another part of the page. A pin of the note's own sheet never counts.
+  function isUnderSiteNote(element, hit) {
+    const note = hit.closest('.wz-site-note[data-open="true"]')
+    if (!note || getComputedStyle(note).position !== 'absolute') return false
+    const sheet = note.closest('#wz-panel')
+    return sheet !== null && !sheet.contains(element)
+  }
+
   // A third down keeps the pin clear of the bars stuck to either edge.
   async function cover(pin) {
     window.scrollTo({
@@ -165,8 +174,13 @@
         reason: 'it cannot be brought into the window',
       }
     const hit = document.elementFromPoint(point.x, point.y)
-    if (hit && pin.element.contains(hit)) return { covered: false, hit: null }
-    return { covered: true, hit: hit ? selectorOf(hit) : null }
+    if (!hit) return { covered: true, hit: null }
+    if (pin.element.contains(hit)) return { covered: false, hit: null }
+    return {
+      covered: true,
+      hit: selectorOf(hit),
+      underSiteNote: isUnderSiteNote(pin.element, hit),
+    }
   }
 
   function findPins() {
@@ -213,6 +227,7 @@
       offset: round(pin.shape.x - pin.host.width / 2),
       static: pin.static,
       behindModal,
+      underSiteNote: false,
       ...covering,
     }
   }

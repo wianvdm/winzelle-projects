@@ -19,6 +19,7 @@ import {
   workPhotos,
   workPhotosFor,
 } from './photos.ts'
+import { siteNoteLabels, siteNotes } from './site-notes.ts'
 import { getSymptom, slipsCopy, symptoms } from './symptoms.ts'
 import { getTrade, trades } from './trades.ts'
 
@@ -223,6 +224,56 @@ describe('symptom slips', () => {
       openedBefore: 'Opened ',
       openedAfter: '. Press the slip again to let it go; the work stays open.',
     })
+  })
+})
+
+describe('site notes', () => {
+  it('holds the draft texts of the three trades word for word', () => {
+    expect(siteNoteLabels.title).toBe('Site conditions in the Bay')
+    expect(siteNotes).toEqual({
+      roofs: {
+        conditions: [{ glyph: 'wind-rain', name: 'Wind-driven rain' }],
+        why: 'Wind off the sea often drives rain sideways here, so it gets in where a ridge cap or a tile edge has come loose, not only from above.',
+        what: 'We look at the ridge and the tile edges first. Cracked mortar is re-bedded and pointed under the ridge cap, slipped tiles are reset on their battens, and we paint only once the surface is sound.',
+        parts: [
+          { key: 'a', name: 'Ridge cap' },
+          { key: 'c', name: 'Tiles on battens' },
+        ],
+      },
+      damp: {
+        conditions: [
+          { glyph: 'wind-rain', name: 'Wind-driven rain' },
+          { glyph: 'winter-rain', name: 'Winter rain' },
+        ],
+        why: 'Cold fronts in winter can bring days of rain, and wind off the sea pushes it sideways, past a flashing or a coping that has gone tired. A flat roof that dips holds it where it lands.',
+        what: 'We find where the water gets in before we seal anything. The flashing is tucked into a chase and sealed, the coping drips clear of the wall, and the roof falls to its outlet.',
+        parts: [
+          { key: 'b', name: 'Flashing' },
+          { key: 'a', name: 'Coping' },
+          { key: 'd', name: 'Outlet' },
+        ],
+      },
+      painting: {
+        conditions: [{ glyph: 'salt-air', name: 'Salt air' }],
+        why: 'Near the sea the air carries salt, and salt is hard on paint and on metal. It can lift paint and rust gutter joints and fixings sooner than it would inland.',
+        what: "We scrape back anything loose, then prime and paint. While we're up there we check the gutter joints and brackets, where rust often shows first, and seal them.",
+        parts: [
+          { key: 'b', name: 'Plaster and paint' },
+          { key: 'a', name: 'Fascia and gutter' },
+        ],
+      },
+    })
+  })
+
+  it('points only at parts the trade drawing has, by the same name', () => {
+    for (const trade of trades) {
+      const drawn = new Map(
+        trade.drawing.parts.map((part) => [part.key, part.name]),
+      )
+      for (const part of siteNotes[trade.id]?.parts ?? []) {
+        expect(drawn.get(part.key)).toBe(part.name)
+      }
+    }
   })
 })
 

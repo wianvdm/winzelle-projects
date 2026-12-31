@@ -45,6 +45,15 @@ describe('motionBudget', () => {
     })
   })
 
+  it('compares the settle time in whole milliseconds', () => {
+    const within = motionBudget(sample({ lastChangeMs: 250.4 }))
+    expect(within).toMatchObject({ ok: true, lastChangeMs: 250.4 })
+
+    const over = motionBudget(sample({ lastChangeMs: 251 }))
+    expect(over.ok).toBe(false)
+    expect(over.failures[0].reason).toContain('within 250ms')
+  })
+
   it('fails a 2ms change under reduced motion', () => {
     const result = motionBudget(
       sample({ reducedMotion: true, lastChangeMs: 2 }),
