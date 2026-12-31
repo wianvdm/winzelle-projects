@@ -550,6 +550,20 @@ describe('G24 Site note', () => {
     expect(result.summary).toContain('not measured: roofs at 390')
   })
 
+  it('fails on sequences that ended where the note was not as wanted', () => {
+    const result = edited(390, ({ sequences }) => {
+      const [escape, partButton] = sequences
+      escape!.after[1]!.note = 'open'
+      partButton!.start.note = 'open'
+      partButton!.after = []
+    })
+    expect(result.status).toBe('fail')
+    expect(result.failures.map(({ reason }) => reason)).toEqual([
+      'Escape, after Escape: the note is open, expected folded',
+      'part button, before: the note is open, expected folded',
+    ])
+  })
+
   const absent = (trade: string) => ({ trade, found: false })
   const nowhere = SIZES.map((size) => entry(size, TRADES.map(absent)))
 

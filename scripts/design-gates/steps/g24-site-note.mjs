@@ -59,12 +59,17 @@ async function measureOpening(page, size) {
   return { ...opening, hits: await page.call('g24.hits', HIT_POINTS) }
 }
 
+// Ends where the note is not as wanted: a later act may then have nothing to
+// press, and its error would lose the reading that shows the fault.
 async function runSequence(page, context, { name, acts }) {
   const start = await read(page)
   const after = []
-  for (const { act } of acts) {
+  if (start.note !== 'folded') return { name, start, after }
+  for (const { act, leaves } of acts) {
     await perform(page, context, act)
-    after.push(await read(page))
+    const reading = await read(page)
+    after.push(reading)
+    if (reading.note !== leaves.note) break
   }
   return { name, start, after }
 }
