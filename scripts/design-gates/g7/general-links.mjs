@@ -28,32 +28,53 @@ const TILE_MESSAGES = {
     "Hello Winzelle, I have a job that isn't on your list. I'll send a photo. My suburb is: ",
 }
 
-// selectorOf (inpage.js) starts a selector at the nearest id.
+// selectorOf (inpage.js) starts a selector at the nearest id and keeps at most
+// five parts. The card's link sits too deep to keep #wz-contact, so it is also
+// known by the wrapper it shares with the job note.
 const PLACES = [
   { name: 'hero', selector: '#wz-hero-wa' },
   { name: 'sticky bar', selector: '#wz-sticky' },
-  { name: 'contact card', selector: '#wz-contact' },
+  {
+    name: 'contact card',
+    selector: '#wz-contact',
+    wrapper: 'wz-contact-stack',
+  },
 ]
 
+function startsAt(link, id) {
+  return link.selector.split(' ')[0] === id
+}
+
+function passesThrough(link, className) {
+  return link.selector
+    .split(' > ')
+    .some((part) => part.split(/[.:]/).includes(className))
+}
+
 function placeFailures(links, place, step) {
+  // Every link with either sign carries the message; where a place has a
+  // wrapper, one of them has to be inside it, or that link is missing.
   const found = links.filter(
-    (link) => link.selector.split(' ')[0] === place.selector,
+    (link) =>
+      startsAt(link, place.selector) || passesThrough(link, place.wrapper),
   )
-  if (!found.length)
-    return [
-      {
-        selector: place.selector,
-        text: '',
-        reason: `${step.name}: no ${place.name} WhatsApp link`,
-      },
-    ]
-  return found
+  const present = place.wrapper
+    ? found.some((link) => passesThrough(link, place.wrapper))
+    : found.length > 0
+  const wrong = found
     .filter((link) => link.message !== step.message)
     .map((link) => ({
       selector: link.selector,
       text: link.message,
       reason: `${step.name}: ${place.name} message is not "${step.message}"`,
     }))
+  if (present) return wrong
+  const missing = {
+    selector: place.selector,
+    text: '',
+    reason: `${step.name}: no ${place.name} WhatsApp link`,
+  }
+  return [missing, ...wrong]
 }
 
 function stepFailures(links, step) {

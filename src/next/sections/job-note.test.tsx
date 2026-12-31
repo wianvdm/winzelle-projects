@@ -129,18 +129,29 @@ describe('JobNote', () => {
     expect(document.querySelector('[style]')).toBeNull()
   })
 
-  it('makes a step hot under a mouse or pen, without holding it', () => {
+  it.each(['mouse', 'pen'])(
+    'makes a step hot when a %s moves over it, without holding it',
+    (pointerType) => {
+      renderNote()
+      open()
+
+      fireEvent.pointerMove(step(2), { pointerType })
+      expect(flagged('data-hot')).toEqual(['2'])
+      expect(flagged('data-held')).toEqual([])
+      expect(flagged('data-passed')).toEqual(['1'])
+      fireEvent.pointerOut(step(2), { pointerType })
+      expect(flagged('data-hot')).toEqual([])
+    },
+  )
+
+  it('stays cold when a sheet only arrives under the pointer, or for touch', () => {
     renderNote()
     open()
 
     fireEvent.pointerOver(step(2), { pointerType: 'mouse' })
-    expect(flagged('data-hot')).toEqual(['2'])
-    expect(flagged('data-held')).toEqual([])
-    expect(flagged('data-passed')).toEqual(['1'])
-    fireEvent.pointerOut(step(2), { pointerType: 'mouse' })
     expect(flagged('data-hot')).toEqual([])
 
-    fireEvent.pointerOver(step(3), { pointerType: 'touch' })
+    fireEvent.pointerMove(step(3), { pointerType: 'touch' })
     expect(flagged('data-hot')).toEqual([])
   })
 

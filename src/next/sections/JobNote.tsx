@@ -395,6 +395,8 @@ interface StepSheetProps {
   step: Step
   number: number
   hot: boolean
+  /** Whether a pointer already made this step hot. */
+  pointed: boolean
   held: boolean
   passed: boolean
   onPointed: (number: number | null) => void
@@ -406,14 +408,17 @@ function StepSheet({
   step,
   number,
   hot,
+  pointed,
   held,
   passed,
   onPointed,
   onFocused,
   onPress,
 }: StepSheetProps) {
+  // Move, not enter (unlike v4): opening scrolls a sheet under a still pointer, and only the note may move.
   const point = (event: PointerEvent) => {
-    if (event.pointerType !== 'touch') onPointed(number)
+    if (pointed || event.pointerType === 'touch') return
+    onPointed(number)
   }
   // The whole step holds, not just its heading; the phone number keeps its
   // own job.
@@ -428,7 +433,7 @@ function StepSheet({
       data-hot={flag(hot)}
       data-held={flag(held)}
       data-passed={flag(passed)}
-      onPointerEnter={point}
+      onPointerMove={point}
       onPointerLeave={() => onPointed(null)}
       onClick={press}
     >
@@ -564,6 +569,7 @@ function StepsBody({ open, held, onHold, ref }: StepsBodyProps) {
               step={step}
               number={index + 1}
               hot={hot === index + 1}
+              pointed={pointed === index + 1}
               held={held === index + 1}
               passed={target !== null && index + 1 < target}
               onPointed={setPointed}
