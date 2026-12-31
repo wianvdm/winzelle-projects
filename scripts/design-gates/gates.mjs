@@ -1010,6 +1010,65 @@ function navigationNameFailures(list) {
   return fails
 }
 
+// The header's section links are hidden on phones, which leaves the footer's
+// list as the one navigation landmark there.
+const DESKTOP_LANDMARKS = { banner: 1, navigation: 2 }
+const PHONE_LANDMARKS = { banner: 1, navigation: 1 }
+// The size `structure` itself is read at; the others come from G12's steps.
+const STRUCTURE_SIZE = 1280
+const WIDE_SIZE = 1440
+const PHONE_SIZE = 390
+const LANDMARKS_BY_SIZE = [
+  { size: STRUCTURE_SIZE, expected: DESKTOP_LANDMARKS },
+  { size: WIDE_SIZE, expected: DESKTOP_LANDMARKS },
+  { size: PHONE_SIZE, expected: PHONE_LANDMARKS },
+]
+
+function landmarksAtSize(parts, size) {
+  const result =
+    size === STRUCTURE_SIZE
+      ? parts.structure
+      : parts.bySize.find((entry) => entry.size === size)?.result
+  const landmarks = result?.landmarks
+  const usable =
+    Array.isArray(landmarks?.banner) && Array.isArray(landmarks?.navigation)
+  return usable ? landmarks : null
+}
+
+function sizeFailures({ size, expected }, landmarks) {
+  const fails = Object.entries(expected)
+    .filter(([name, count]) => landmarks[name].length !== count)
+    .map(([name, count]) => ({
+      selector: name,
+      text: `${landmarks[name].length} ${name} landmarks`,
+      reason: `expected ${count}`,
+    }))
+  // The names at STRUCTURE_SIZE are checked with the rest of `structure`.
+  if (size !== STRUCTURE_SIZE && landmarks.navigation.length > 1)
+    fails.push(...navigationNameFailures(landmarks.navigation))
+  return fails.map((item) => ({ ...item, viewport: size }))
+}
+
+// Only hand-built unit data lacks bySize; the probe always sets it.
+function structureBySize(parts) {
+  const report = { fails: [], counts: {}, lines: [], unmeasured: false }
+  if (!parts.bySize) return report
+  for (const rule of LANDMARKS_BY_SIZE) {
+    const landmarks = landmarksAtSize(parts, rule.size)
+    if (!landmarks) {
+      report.unmeasured = true
+      report.lines.push(`${rule.size} not measured`)
+      continue
+    }
+    const banner = landmarks.banner.length
+    const navigation = landmarks.navigation.length
+    report.counts[rule.size] = { banner, navigation }
+    report.lines.push(`${rule.size} banner ${banner} navigation ${navigation}`)
+    report.fails.push(...sizeFailures(rule, landmarks))
+  }
+  return report
+}
+
 function g12(parts, survey) {
   const data = parts.G12?.structure
   if (!data) return { status: 'unknown', summary: 'structure not read' }
@@ -1122,15 +1181,21 @@ function g12(parts, survey) {
     selector: form.selector,
     text: form.error,
   }))
+  const bySize = structureBySize(parts.G12)
+  fails.push(...bySize.fails)
+  const sizeSummary = bySize.lines.length
+    ? `; per size: ${bySize.lines.join(', ')}`
+    : ''
+  const status = verdict(fails, manual)
   const summary = `h1 ×${data.h1Count}; ${data.skips.length} level skips; landmarks ${Object.entries(
     data.landmarks,
   )
     .map(([name, list]) => `${name} ${list.length}`)
     .join(
       ', ',
-    )}; lang="${data.lang ?? ''}"; ${data.fields.length} fields, ${data.fields.filter((field) => field.status === 'fail').length} unlabelled; form errors in text: ${formRows.length ? formRows.every((row) => row.errorText?.length) : 'n/a'}`
+    )}; lang="${data.lang ?? ''}"; ${data.fields.length} fields, ${data.fields.filter((field) => field.status === 'fail').length} unlabelled; form errors in text: ${formRows.length ? formRows.every((row) => row.errorText?.length) : 'n/a'}${sizeSummary}`
   return {
-    status: verdict(fails, manual),
+    status: bySize.unmeasured && status !== 'fail' ? 'unknown' : status,
     summary: pending.length
       ? `${summary}; pending until their section lands: ${pending.map((item) => item.text).join(', ')}`
       : summary,
@@ -1143,6 +1208,7 @@ function g12(parts, survey) {
         .filter((heading) => !heading.shown)
         .map((heading) => `h${heading.level} ${heading.text}`),
       landmarks: data.landmarks,
+      bySize: bySize.counts,
       lang: data.lang,
       fields: data.fields.map(
         (field) => `${field.selector}: "${field.name}" (${field.source})`,

@@ -40,6 +40,9 @@ const MAP_TILES_TIMEOUT_MS = 20000
 const STATE_READY_TIMEOUT_MS = 5000
 const STATE_READY_POLL_MS = 100
 const BUILT_IN_GATE_COUNT = 12
+// The built-in gates that steps may feed. Their parts are objects already, so
+// their entries collect in parts[gate].bySize.
+const STEPPED_BUILT_IN_GATES = ['G12']
 // A valid 1x1 PNG: the probe's stand-in for every OpenStreetMap tile.
 const STUB_TILE_PNG_BASE64 =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
@@ -138,9 +141,10 @@ function validateSteps(steps, stateByName, gateIds) {
   for (const step of steps) {
     requireFields(step.file, step, ['gate', 'sizes', 'states', 'run'])
     const match = /^g(\d{2})-[^/]+\.mjs$/.exec(step.file)
-    if (!match || step.gate !== `G${match[1]}`)
+    // Number() because built-in ids carry no leading zero: g05- names G5.
+    if (!match || step.gate !== `G${Number(match[1])}`)
       throw new Error(`${step.file}: step gate must match its file name`)
-    if (!gateIds.has(step.gate))
+    if (!gateIds.has(step.gate) && !STEPPED_BUILT_IN_GATES.includes(step.gate))
       throw new Error(`${step.file}: no gate module for ${step.gate}`)
     validateSizes(step.file, step.sizes)
     const namedStates = statesForStep(step, stateByName)
@@ -973,7 +977,11 @@ async function runOneStep(page, task, tools) {
     await tools.reach(state, size)
     const context = stepContext(page, state, size, tools.survey, tools.reach)
     const result = await discoveredStep.run(page, context)
-    tools.parts[discoveredStep.gate].push({
+    const { gate } = discoveredStep
+    const entries = STEPPED_BUILT_IN_GATES.includes(gate)
+      ? tools.parts[gate].bySize
+      : tools.parts[gate]
+    entries.push({
       step: discoveredStep.file.replace(/\.mjs$/, ''),
       state: state.name,
       size,
@@ -984,6 +992,11 @@ async function runOneStep(page, task, tools) {
 }
 
 async function runSteps(page, discovery, tools) {
+  // Set even with no step file, so the verdict sees what was never measured.
+  for (const gate of STEPPED_BUILT_IN_GATES) {
+    tools.parts[gate] ||= {}
+    tools.parts[gate].bySize = []
+  }
   for (const discoveredStep of discovery.steps) {
     tools.parts[discoveredStep.gate] ||= []
     const tasks = tasksForStep(discoveredStep, discovery)
