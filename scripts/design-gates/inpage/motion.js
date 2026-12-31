@@ -144,7 +144,10 @@
     if (!sample) return
     if (sample.firstTime === null) sample.firstTime = timestamp
     if (sample.previousTime !== null)
-      sample.gaps.push(timestamp - sample.previousTime)
+      sample.gaps.push({
+        from: sample.previousTime,
+        ms: timestamp - sample.previousTime,
+      })
     sample.previousTime = timestamp
     // Zero follows the last trusted input, not the sample's scheduling delay:
     // the first frame at or after it is the page's first chance to answer.
@@ -190,6 +193,11 @@
   }
 
   function resultFor(sample) {
+    const gaps = sample.gaps.map((gap) => gap.ms)
+    // Frames before zero, such as those before a press, delay no answer.
+    const gapsFromZero = sample.gaps
+      .filter((gap) => gap.from >= sample.zero)
+      .map((gap) => gap.ms)
     const frames = sample.frames.map((frame) => ({
       t: round(frame.time - sample.zero, 3),
       movers: frame.movers,
@@ -198,8 +206,8 @@
       ms: sample.durationMs,
       reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
       frameCount: sample.gaps.length + 1,
-      medianFrameMs: round(median(sample.gaps), 3),
-      longestFrameMs: round(Math.max(0, ...sample.gaps), 3),
+      medianFrameMs: round(median(gaps), 3),
+      longestFrameMs: round(Math.max(0, ...gapsFromZero), 3),
       frames,
       documentScroll: sample.documentScroll.map((entry) => ({
         t: round(entry.time - sample.zero, 3),

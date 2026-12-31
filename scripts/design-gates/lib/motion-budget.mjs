@@ -2,6 +2,12 @@ import { INSTANT_MS } from '../gates.mjs'
 
 const DEFAULT_SETTLE_MS = 250
 
+// A high median points at a slow computer, one long frame at the page.
+function frameTimes({ longestFrameMs, medianFrameMs }) {
+  if (longestFrameMs === undefined) return ''
+  return ` (longest frame ${longestFrameMs}ms, median ${medianFrameMs}ms)`
+}
+
 export function motionBudget(sample, options = {}) {
   const maxMoving = options.maxMoving ?? 1
   const settleMs =
@@ -22,7 +28,7 @@ export function motionBudget(sample, options = {}) {
   if (lastChangeMs !== null && Math.round(lastChangeMs) > settleMs)
     failures.push({
       selector: null,
-      text: `last change at ${lastChangeMs}ms`,
+      text: `last change at ${lastChangeMs}ms${frameTimes(sample)}`,
       reason: `motion must settle within ${settleMs}ms`,
     })
   return {
@@ -30,5 +36,7 @@ export function motionBudget(sample, options = {}) {
     failures,
     maxMovers: Math.max(0, ...frames.map((frame) => frame.movers.length)),
     lastChangeMs,
+    longestFrameMs: sample.longestFrameMs,
+    medianFrameMs: sample.medianFrameMs,
   }
 }

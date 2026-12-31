@@ -6,6 +6,8 @@ export interface MotionMover {
 export interface MotionSample {
   reducedMotion: boolean
   lastChangeMs: number | null
+  longestFrameMs?: number
+  medianFrameMs?: number
   frames: { t: number; movers: MotionMover[] }[]
 }
 
@@ -23,4 +25,6 @@ export function motionBudget(
   failures: MotionFailure[]
   maxMovers: number
   lastChangeMs: number | null
+  longestFrameMs?: number
+  medianFrameMs?: number
 }
