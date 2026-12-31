@@ -144,6 +144,74 @@ function dedupe(items, keyOf, better) {
   return [...map.values()]
 }
 
+// What the state steps must have measured, on top of what each gate measures
+// itself. A new state is a row here plus its step files.
+const STATE_MEASUREMENTS = [
+  {
+    state: 'film-pulled',
+    sizes: [1280, 1440, 390],
+    gates: ['G4', 'G5', 'G10'],
+  },
+]
+
+const isFilled = (list) => Array.isArray(list) && list.length > 0
+const allJudged = (list) => isFilled(list) && list.every((item) => item?.status)
+// Anything less than this is a step that measured nothing.
+const USABLE_STATE_RESULT = {
+  G4: (result) => allJudged(result?.stops),
+  G5: (result) => allJudged(result?.targets),
+  G10: (result) =>
+    result?.atRest?.reducedMatches === true && isFilled(result.interactions),
+}
+
+const stateLabel = ({ state, size }) => `${state} at ${size}`
+
+// Every entry counts, also several of one state and size: one unusable result
+// leaves its pair unmeasured, however good the others are.
+function stateEntries(gate, bySize) {
+  // Only hand-built unit data lacks bySize; the probe always sets it.
+  if (!bySize) return { usable: [], missing: [] }
+  const isUsable = (entry) => USABLE_STATE_RESULT[gate](entry.result)
+  const expected = STATE_MEASUREMENTS.filter((row) => row.gates.includes(gate))
+    .flatMap(({ state, sizes }) => sizes.map((size) => ({ state, size })))
+    .map(stateLabel)
+  const measured = new Set(bySize.map(stateLabel))
+  return {
+    usable: bySize.filter(isUsable).map((entry) => ({
+      label: stateLabel(entry),
+      // Starts with the size, so the size's own rules apply to the state too.
+      viewport: `${entry.size} ${entry.state}`,
+      result: entry.result,
+    })),
+    missing: [
+      ...new Set([
+        ...expected.filter((label) => !measured.has(label)),
+        ...bySize.filter((entry) => !isUsable(entry)).map(stateLabel),
+      ]),
+    ],
+  }
+}
+
+// The items of every usable entry, marked with the state they come from.
+function stateItems(states, key) {
+  return states.usable.flatMap(({ label, viewport, result }) =>
+    result[key].map((item) => ({ ...item, viewport, stateLabel: label })),
+  )
+}
+
+const namedByState = (item, text) =>
+  item.stateLabel ? `${item.stateLabel}: ${text}` : text
+
+// An unmeasured state is never a pass, and never hides a failure.
+function requireStates(result, states) {
+  if (!states.missing.length) return result
+  return {
+    ...result,
+    status: result.status === 'fail' ? 'fail' : 'unknown',
+    summary: `${result.summary}; not measured: ${states.missing.join(', ')}`,
+  }
+}
+
 function g1(parts, survey) {
   const runs = parts.G1?.runs || []
   if (!runs.length)
@@ -455,23 +523,26 @@ function g3(parts, survey) {
 }
 
 function g4(parts, survey) {
-  const stops = parts.G3?.stops || []
-  if (!stops.length) {
+  const walked = parts.G3?.stops || []
+  if (!walked.length) {
     if (parts.G3?.skippedNoControls || survey?.controls === 0)
       return skipped('no focusable controls on the page yet')
     return { status: 'unknown', summary: 'no Tab stops measured' }
   }
+  const states = stateEntries('G4', parts.G4?.bySize)
+  const stops = [...walked, ...stateItems(states, 'stops')]
   const fails = stops.filter((stop) => stop.status === 'fail')
   const manual = stops.filter((stop) => stop.status === 'manual')
   const widths = stops
     .map((stop) => stop.ring?.width)
     .filter((width) => width !== undefined)
-  return {
+  const result = {
     status: verdict(fails, manual),
     summary: `${stops.length} stops: ${stops.length - fails.length - manual.length} pass, ${fails.length} fail, ${manual.length} manual; ring width ${widths.length ? `${Math.min(...widths)}–${Math.max(...widths)}px` : 'n/a'}`,
     measured: {
       stops: stops.map((stop) =>
         pick(stop, [
+          'viewport',
           'index',
           'selector',
           'name',
@@ -486,8 +557,9 @@ function g4(parts, survey) {
     },
     failures: fails.map((stop) =>
       failure(
-        { ...stop, text: stop.name },
+        { ...stop, text: namedByState(stop, stop.name) },
         {
+          ...pick(stop, ['viewport']),
           stop: stop.index,
           reason: stop.reason,
           ring: stop.ring,
@@ -497,22 +569,34 @@ function g4(parts, survey) {
     ),
     manual: manual.map((stop) =>
       failure(
-        { ...stop, text: stop.name },
-        { stop: stop.index, reason: stop.reason, estimate: stop.estimate },
+        { ...stop, text: namedByState(stop, stop.name) },
+        {
+          ...pick(stop, ['viewport']),
+          stop: stop.index,
+          reason: stop.reason,
+          estimate: stop.estimate,
+        },
       ),
     ),
   }
+  return requireStates(result, states)
 }
 
 function g5(parts, survey) {
   const runs = parts.G5?.runs || []
   if (!runs.length)
     return { status: 'unknown', summary: 'no target run completed' }
-  const items = runs.flatMap((run) =>
+  const walked = runs.flatMap((run) =>
     run.items.map((item) => ({ ...item, viewport: run.viewport })),
   )
-  if (!items.length && survey && survey.controls === 0)
+  if (!walked.length && survey && survey.controls === 0)
     return skipped('no interactive targets on the page yet')
+  const states = stateEntries('G5', parts.G5.bySize)
+  const items = [...walked, ...stateItems(states, 'targets')]
+  const viewports = [
+    ...runs.map((run) => run.viewport),
+    ...states.usable.map((entry) => entry.viewport),
+  ]
   const sizeFails = items.filter((item) => item.status === 'fail')
   const contactFails = items
     .filter(
@@ -538,9 +622,9 @@ function g5(parts, survey) {
   const phoneContacts = items.filter(
     (item) => item.viewport === PHONE_VIEWPORT && item.contact,
   )
-  return {
+  const result = {
     status: verdict(fails, []),
-    summary: `${items.length} targets over ${runs.map((run) => run.viewport).join(', ')}; ${sizeFails.length} under 24px without exception; ${contactFails.length} phone WhatsApp/tel actions under 48px; smallest ${smallest ? `${smallest.w}×${smallest.h} ${smallest.selector}` : 'n/a'}`,
+    summary: `${items.length} targets over ${viewports.join(', ')}; ${sizeFails.length} under 24px without exception; ${contactFails.length} phone WhatsApp/tel actions under 48px; smallest ${smallest ? `${smallest.w}×${smallest.h} ${smallest.selector}` : 'n/a'}`,
     measured: {
       exceptions: items
         .filter((item) => item.status.startsWith('pass-'))
@@ -552,7 +636,10 @@ function g5(parts, survey) {
       ),
     },
     failures: fails.map((item) =>
-      failure(item, pick(item, ['viewport', 'w', 'h', 'reason'])),
+      failure(
+        { ...item, text: namedByState(item, item.text) },
+        pick(item, ['viewport', 'w', 'h', 'reason']),
+      ),
     ),
     all: items.map((item) =>
       pick(item, [
@@ -567,6 +654,7 @@ function g5(parts, survey) {
       ]),
     ),
   }
+  return requireStates(result, states)
 }
 
 // Cascade-order check (#115 review): a later padding shorthand once beat the
@@ -843,35 +931,22 @@ function g9(parts, survey) {
   }
 }
 
-function g10(parts, survey) {
-  const data = parts.G10
-  if (!data?.atRest)
-    return { status: 'unknown', summary: 'reduced-motion check did not run' }
-  if (!data.atRest.reducedMatches)
-    return {
-      status: 'unknown',
-      summary: 'prefers-reduced-motion emulation did not take effect',
-    }
-  if (survey && !survey.designReady)
-    return skipped(
-      'no design content on the page yet; the gate starts when the opening section lands',
-    )
+// What moved in one reduced-motion measurement: at load, then per interaction.
+function motionFindings({ atRest, interactions }) {
   const fails = []
-  for (const animation of data.atRest.running)
+  for (const animation of atRest.running)
     if (animation.durationMs > INSTANT_MS)
       fails.push({
         selector: animation.selector,
         text: `${animation.name} running at load (${animation.durationMs}ms)`,
       })
-  for (const [element, behaviour] of Object.entries(
-    data.atRest.scrollBehaviour,
-  ))
+  for (const [element, behaviour] of Object.entries(atRest.scrollBehaviour))
     if (behaviour === 'smooth')
       fails.push({
         selector: element,
         text: 'scroll-behavior: smooth under reduced motion',
       })
-  const rows = data.interactions.map((interaction) => {
+  const rows = interactions.map((interaction) => {
     const moving = [
       ...interaction.animations
         .filter((animation) => animation.durationMs > INSTANT_MS)
@@ -900,7 +975,39 @@ function g10(parts, survey) {
   for (const row of rows)
     for (const move of row.moving)
       fails.push({ selector: null, text: `${row.name}: ${move}` })
+  return { fails, rows }
+}
+
+function stateMotionFindings({ label, result }) {
+  const found = motionFindings(result)
+  const named = (text) => `${label}: ${text}`
   return {
+    fails: found.fails.map((item) => ({ ...item, text: named(item.text) })),
+    rows: found.rows.map((row) => ({ ...row, name: named(row.name) })),
+  }
+}
+
+function g10(parts, survey) {
+  const data = parts.G10
+  if (!data?.atRest)
+    return { status: 'unknown', summary: 'reduced-motion check did not run' }
+  if (!data.atRest.reducedMatches)
+    return {
+      status: 'unknown',
+      summary: 'prefers-reduced-motion emulation did not take effect',
+    }
+  if (survey && !survey.designReady)
+    return skipped(
+      'no design content on the page yet; the gate starts when the opening section lands',
+    )
+  const states = stateEntries('G10', data.bySize)
+  const found = [
+    motionFindings(data),
+    ...states.usable.map(stateMotionFindings),
+  ]
+  const fails = found.flatMap((item) => item.fails)
+  const rows = found.flatMap((item) => item.rows)
+  const result = {
     status: verdict(fails, []),
     summary: `${rows.length} interactions under reduced motion (${rows.map((row) => row.name).join(', ')}); ${fails.length} motions with nonzero duration`,
     measured: {
@@ -910,6 +1017,7 @@ function g10(parts, survey) {
     },
     failures: fails,
   }
+  return requireStates(result, states)
 }
 
 // The map phase (#100). Once the contact section is on the page, its map
@@ -1008,6 +1116,86 @@ function navigationNameFailures(list) {
       })
   }
   return fails
+}
+
+// The header's section links are hidden on phones, which leaves the footer's
+// list as the one navigation landmark there.
+const DESKTOP_LANDMARKS = { banner: 1, navigation: 2 }
+const PHONE_LANDMARKS = { banner: 1, navigation: 1 }
+// The size `structure` itself is read at; the others come from G12's steps.
+const STRUCTURE_SIZE = 1280
+const WIDE_SIZE = 1440
+const PHONE_SIZE = 390
+const LANDMARKS_BY_SIZE = [
+  { size: STRUCTURE_SIZE, expected: DESKTOP_LANDMARKS },
+  { size: WIDE_SIZE, expected: DESKTOP_LANDMARKS },
+  { size: PHONE_SIZE, expected: PHONE_LANDMARKS },
+]
+
+// One item per measurement of the size, null where it cannot be judged. Several
+// steps may feed one size, so none of their entries may stand for the others.
+function landmarksAtSize(parts, size) {
+  const results =
+    size === STRUCTURE_SIZE
+      ? [parts.structure]
+      : parts.bySize
+          .filter((entry) => entry.size === size)
+          .map((entry) => entry.result)
+  return results.map((result) => {
+    const landmarks = result?.landmarks
+    const usable =
+      Array.isArray(landmarks?.banner) && Array.isArray(landmarks?.navigation)
+    return usable ? landmarks : null
+  })
+}
+
+function landmarkCounts(landmarks) {
+  if (!landmarks) return null
+  return {
+    banner: landmarks.banner.length,
+    navigation: landmarks.navigation.length,
+  }
+}
+
+function countsText(counts) {
+  if (!counts) return 'not measured'
+  return `banner ${counts.banner} navigation ${counts.navigation}`
+}
+
+function sizeFailures({ size, expected }, landmarks) {
+  const fails = Object.entries(expected)
+    .filter(([name, count]) => landmarks[name].length !== count)
+    .map(([name, count]) => ({
+      selector: name,
+      text: `${landmarks[name].length} ${name} landmarks`,
+      reason: `expected ${count}`,
+    }))
+  // The names at STRUCTURE_SIZE are checked with the rest of `structure`.
+  if (size !== STRUCTURE_SIZE && landmarks.navigation.length > 1)
+    fails.push(...navigationNameFailures(landmarks.navigation))
+  return fails.map((item) => ({ ...item, viewport: size }))
+}
+
+// Only hand-built unit data lacks bySize; the probe always sets it.
+function structureBySize(parts) {
+  const report = { fails: [], counts: {}, lines: [], unmeasured: false }
+  if (!parts.bySize) return report
+  for (const rule of LANDMARKS_BY_SIZE) {
+    const measurements = landmarksAtSize(parts, rule.size)
+    const counts = measurements.map(landmarkCounts)
+    if (!measurements.length || measurements.includes(null))
+      report.unmeasured = true
+    if (counts.some(Boolean))
+      report.counts[rule.size] = counts.length > 1 ? counts : counts[0]
+    const text = counts.map(countsText).join(' and ') || countsText(null)
+    report.lines.push(`${rule.size} ${text}`)
+    report.fails.push(
+      ...measurements
+        .filter(Boolean)
+        .flatMap((landmarks) => sizeFailures(rule, landmarks)),
+    )
+  }
+  return report
 }
 
 function g12(parts, survey) {
@@ -1122,15 +1310,21 @@ function g12(parts, survey) {
     selector: form.selector,
     text: form.error,
   }))
+  const bySize = structureBySize(parts.G12)
+  fails.push(...bySize.fails)
+  const sizeSummary = bySize.lines.length
+    ? `; per size: ${bySize.lines.join(', ')}`
+    : ''
+  const status = verdict(fails, manual)
   const summary = `h1 ×${data.h1Count}; ${data.skips.length} level skips; landmarks ${Object.entries(
     data.landmarks,
   )
     .map(([name, list]) => `${name} ${list.length}`)
     .join(
       ', ',
-    )}; lang="${data.lang ?? ''}"; ${data.fields.length} fields, ${data.fields.filter((field) => field.status === 'fail').length} unlabelled; form errors in text: ${formRows.length ? formRows.every((row) => row.errorText?.length) : 'n/a'}`
+    )}; lang="${data.lang ?? ''}"; ${data.fields.length} fields, ${data.fields.filter((field) => field.status === 'fail').length} unlabelled; form errors in text: ${formRows.length ? formRows.every((row) => row.errorText?.length) : 'n/a'}${sizeSummary}`
   return {
-    status: verdict(fails, manual),
+    status: bySize.unmeasured && status !== 'fail' ? 'unknown' : status,
     summary: pending.length
       ? `${summary}; pending until their section lands: ${pending.map((item) => item.text).join(', ')}`
       : summary,
@@ -1143,6 +1337,7 @@ function g12(parts, survey) {
         .filter((heading) => !heading.shown)
         .map((heading) => `h${heading.level} ${heading.text}`),
       landmarks: data.landmarks,
+      bySize: bySize.counts,
       lang: data.lang,
       fields: data.fields.map(
         (field) => `${field.selector}: "${field.name}" (${field.source})`,
