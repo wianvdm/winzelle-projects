@@ -1,23 +1,15 @@
-import {
-  getTrade,
-  storySection,
-  whatsappLabels,
-} from '../../content/next/index.ts'
+import { storySection, whatsappLabels } from '../../content/next/index.ts'
 import { usePickState } from '../pick-state.tsx'
-import { buildWhatsAppLink, storyMessage, tradeMessage } from '../whatsapp.ts'
+import { buildWhatsAppLink, messageFor } from '../whatsapp.ts'
 import './closing.css'
 
 const STORY_SECTION_ID = 'wz-story'
 const STORY_TITLE_ID = 'wz-story-title'
 const SIGNOFF_LABEL = 'Sign-off'
 
-/** Story WhatsApp link: its own message until a trade is picked. */
+/** Story WhatsApp link: its own message until a symptom or trade is chosen. */
 function useStoryWhatsAppHref(): string {
-  const { pickedTradeId } = usePickState()
-  const message = pickedTradeId
-    ? tradeMessage(getTrade(pickedTradeId))
-    : storyMessage()
-  return buildWhatsAppLink(message)
+  return buildWhatsAppLink(messageFor('story', usePickState()))
 }
 
 /** Our story (spec S5): the short sheet and the pinned sign-off note. */

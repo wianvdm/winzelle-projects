@@ -1,7 +1,15 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+} from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 
+import type { SymptomId } from '../content/next/symptoms.ts'
 import { PickStateProvider, usePickState } from './pick-state.tsx'
 
 afterEach(cleanup)
@@ -113,5 +121,99 @@ describe('PickStateProvider', () => {
     } finally {
       console.error = consoleError
     }
+  })
+})
+
+function renderStore() {
+  return renderHook(usePickState, { wrapper: PickStateProvider }).result
+}
+
+describe('Symptom slips and the suburb', () => {
+  it.each([
+    ['water', 'damp'],
+    ['crack', 'cracks'],
+    ['paving', 'paving'],
+    ['paint', 'painting'],
+    ['other', 'other'],
+  ] as const)('the %s slip picks and opens %s', (symptomId, tradeId) => {
+    const store = renderStore()
+
+    act(() => store.current.pickSymptom(symptomId))
+
+    expect(store.current).toMatchObject({
+      symptomId,
+      pickedTradeId: tradeId,
+      openTradeId: tradeId,
+      workTradeId: tradeId,
+    })
+  })
+
+  it('drops the slip on a tile press', () => {
+    const store = renderStore()
+    act(() => store.current.pickSymptom('water'))
+
+    act(() => store.current.pick('roofs'))
+
+    expect(store.current).toMatchObject({
+      symptomId: null,
+      pickedTradeId: 'roofs',
+      openTradeId: 'roofs',
+      workTradeId: 'roofs',
+    })
+  })
+
+  it('keeps the trade when the chosen slip is pressed again', () => {
+    const store = renderStore()
+    act(() => store.current.pickSymptom('water'))
+
+    act(() => store.current.pickSymptom('water'))
+
+    expect(store.current).toMatchObject({
+      symptomId: null,
+      pickedTradeId: 'damp',
+      openTradeId: 'damp',
+      workTradeId: 'damp',
+    })
+  })
+
+  it('reads the current slip when two presses land in one update', () => {
+    const store = renderStore()
+    const pressTwice = (symptomId: SymptomId) => {
+      store.current.pickSymptom(symptomId)
+      store.current.pickSymptom(symptomId)
+    }
+
+    act(() => pressTwice('crack'))
+
+    expect(store.current.symptomId).toBeNull()
+    expect(store.current.pickedTradeId).toBe('cracks')
+  })
+
+  it('clears the pick, slip and work filter, shows Paving and keeps the suburb', () => {
+    const store = renderStore()
+    act(() => store.current.setSuburb('  Walmer '))
+    act(() => store.current.pickSymptom('water'))
+
+    act(() => store.current.clear())
+
+    expect(store.current).toMatchObject({
+      pickedTradeId: null,
+      openTradeId: 'paving',
+      workTradeId: null,
+      symptomId: null,
+      suburb: '  Walmer ',
+    })
+  })
+
+  it('keeps the suburb as typed across picks, slips and tags', () => {
+    const store = renderStore()
+    expect(store.current.suburb).toBe('')
+    act(() => store.current.setSuburb(' Ben Kamma '))
+
+    act(() => store.current.pick('roofs'))
+    act(() => store.current.pickSymptom('paint'))
+    act(() => store.current.showWork(null))
+
+    expect(store.current.suburb).toBe(' Ben Kamma ')
   })
 })

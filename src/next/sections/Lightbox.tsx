@@ -23,7 +23,8 @@ import {
   whatsappLabels,
   type WorkPhoto,
 } from '../../content/next/index.ts'
-import { buildWhatsAppLink, photoMessage } from '../whatsapp.ts'
+import { usePickState } from '../pick-state.tsx'
+import { buildWhatsAppLink, photoMessage, withSuburb } from '../whatsapp.ts'
 import './work.css'
 
 /** Prints inside an element with this attribute page through together. */
@@ -134,6 +135,7 @@ function LightboxDialog({
   onStep,
   onClosed,
 }: LightboxDialogProps) {
+  const { suburb } = usePickState()
   const frameRef = useRef<HTMLDivElement>(null)
   const swipeStartX = useRef<number | null>(null)
   const swiped = useRef(false)
@@ -247,7 +249,9 @@ function LightboxDialog({
             <span className="wz-voice wz-lb-caption-text">{caption}</span>
             <a
               className="wz-whatsapp"
-              href={buildWhatsAppLink(photoMessage(caption))}
+              href={buildWhatsAppLink(
+                withSuburb(photoMessage(caption), suburb),
+              )}
               target="_blank"
               rel="noopener"
             >

@@ -133,14 +133,14 @@
 }
 
 /* The open tile lifts off onto the sheet and leaves its dashed slot. */
-.wz-tile[aria-pressed='true'] {
+.wz-tile[data-wz-shown] {
   background: transparent;
   border: 1.5px dashed var(--color-wz-navy);
   box-shadow: none;
   transform: rotate(var(--r, 0deg));
 }
 
-.wz-tile[aria-pressed='true'].wz-pin::before {
+.wz-tile[data-wz-shown].wz-pin::before {
   top: -3px;
   left: calc(50% - 3px);
   width: 6px;
@@ -149,8 +149,18 @@
   box-shadow: inset 1px 1px 2px rgba(0, 0, 0, 0.6);
 }
 
-.wz-tile[aria-pressed='true'] .wz-drawing-tile {
+.wz-tile[data-wz-shown] .wz-drawing-tile {
   visibility: hidden;
+}
+
+/* The slot is the bare tray showing: no paper grain, and a darker rule that
+   reads on it. */
+.wz-tile[data-wz-shown] .wz-grain {
+  opacity: 0;
+}
+
+.wz-tile[data-wz-shown] .wz-tile-name {
+  border-top-color: rgba(16, 46, 68, 0.22);
 }
 
 .wz-tile-slot {
@@ -164,7 +174,7 @@
   font-size: var(--text-wz-1);
 }
 
-.wz-tile[aria-pressed='true'] .wz-tile-slot {
+.wz-tile[data-wz-shown] .wz-tile-slot {
   display: grid;
 }
 
@@ -212,6 +222,13 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 24px;
+}
+
+/* "For example" over the trade name while nothing is picked. */
+.wz-panel-example {
+  margin: 0 0 2px;
+  color: var(--color-wz-steel);
+  font-size: var(--text-wz-1);
 }
 
 .wz-panel-name {
