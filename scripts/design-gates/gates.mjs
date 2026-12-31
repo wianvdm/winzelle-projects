@@ -572,7 +572,7 @@ function g5(parts, survey) {
 // Cascade-order check (#115 review): a later padding shorthand once beat the
 // footer base row's vertical padding in closing.css, leaving a 24px row no
 // source-text test caught. Padded, the row is over 40px wherever the footer
-// sits four across.
+// has three ruled cells.
 const FOOTER_BASE_ROW = '.wz-ft-base .wz-ft-base-row'
 const FOOTER_BASE_ROW_MIN_PX = 40
 const FOOTER_FOUR_ACROSS_MIN_WIDTH = 1200

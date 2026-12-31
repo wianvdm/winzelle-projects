@@ -1,8 +1,11 @@
 import { INSTANT_MS } from '../gates.mjs'
 
+const DEFAULT_SETTLE_MS = 250
+
 export function motionBudget(sample, options = {}) {
   const maxMoving = options.maxMoving ?? 1
-  const settleMs = options.settleMs ?? (sample.reducedMotion ? INSTANT_MS : 250)
+  const settleMs =
+    options.settleMs ?? (sample.reducedMotion ? INSTANT_MS : DEFAULT_SETTLE_MS)
   const frames = sample.frames
   const failures = []
   const over = frames.find((frame) => frame.movers.length > maxMoving)

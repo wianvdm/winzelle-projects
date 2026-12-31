@@ -2,6 +2,9 @@
   const probe = window.__probe
   const { fixedContext, round, selectorOf } = probe.shared
   const TOLERANCE_PX = 0.1
+  const DEFAULT_SAMPLE_MS = 800
+  const DEFAULT_QUIET_MS = 200
+  const REST_TIMEOUT_MS = 5000
   const styleCache = new WeakMap()
   let running = null
 
@@ -113,7 +116,7 @@
     document.addEventListener(name, onInput, true)
 
   function startSample() {
-    if (running) return false
+    if (running) return running.ready
     running = {
       frames: [],
       documentScroll: [],
@@ -124,11 +127,16 @@
       zero: null,
       lastInputAt: null,
       appliedInputAt: null,
-      durationMs: 800,
+      durationMs: DEFAULT_SAMPLE_MS,
       finish: null,
+      ready: null,
+      resolveReady: null,
     }
+    running.ready = new Promise((resolve) => {
+      running.resolveReady = resolve
+    })
     requestAnimationFrame(tick)
-    return true
+    return running.ready
   }
 
   function tick(timestamp) {
@@ -155,6 +163,10 @@
     if (current.scrolling)
       sample.documentScroll.push({ time: timestamp, y: round(current.y, 3) })
     sample.previous = current
+    if (sample.resolveReady) {
+      sample.resolveReady(true)
+      sample.resolveReady = null
+    }
     const inputApplied =
       sample.lastInputAt === null ||
       sample.appliedInputAt === sample.lastInputAt
@@ -197,10 +209,11 @@
     }
   }
 
-  function sampleMotion(options = {}) {
-    if (!running) startSample()
+  async function sampleMotion(options = {}) {
+    if (!running) await startSample()
+    else await running.ready
     const sample = running
-    sample.durationMs = options.ms ?? 800
+    sample.durationMs = options.ms ?? DEFAULT_SAMPLE_MS
     if (sample.finish)
       return Promise.reject(new Error('motion sample is already finishing'))
     return new Promise((resolve) => {
@@ -209,8 +222,8 @@
   }
 
   function waitForRest(options = {}) {
-    const quietMs = options.quietMs ?? 200
-    const timeoutMs = options.timeoutMs ?? 5000
+    const quietMs = options.quietMs ?? DEFAULT_QUIET_MS
+    const timeoutMs = options.timeoutMs ?? REST_TIMEOUT_MS
     const started = performance.now()
     let previous = null
     let lastActivity = started

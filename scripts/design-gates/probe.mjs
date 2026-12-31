@@ -39,6 +39,7 @@ const LOAD_TIMEOUT_MS = 60000
 const MAP_TILES_TIMEOUT_MS = 20000
 const STATE_READY_TIMEOUT_MS = 5000
 const STATE_READY_POLL_MS = 100
+const BUILT_IN_GATE_COUNT = 12
 // A valid 1x1 PNG: the probe's stand-in for every OpenStreetMap tile.
 const STUB_TILE_PNG_BASE64 =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
@@ -92,42 +93,48 @@ function validateSizes(file, sizes) {
       throw new Error(`${file}: unknown size ${size}`)
 }
 
-export async function discover(root = HERE) {
-  const [states, gates, steps, scenarios] = await Promise.all(
-    ['states', 'gates', 'steps', 'g7'].map((directory) =>
-      importModules(root, directory),
-    ),
-  )
-  const inpage = []
-  for (const file of await filesIn(root, 'inpage', '.js'))
-    inpage.push({
-      file,
-      source: await readFile(path.join(root, 'inpage', file), 'utf8'),
-    })
-
-  const stateNames = new Set()
+function validateStates(states) {
+  const byName = new Map()
   for (const state of states) {
     requireFields(state.file, state, ['name', 'sizes', 'actions', 'ready'])
     validateSizes(state.file, state.sizes)
-    if (stateNames.has(state.name))
+    if (byName.has(state.name))
       throw new Error(`${state.file}: duplicate state name ${state.name}`)
-    stateNames.add(state.name)
+    byName.set(state.name, state)
   }
-  const stateByName = new Map(states.map((state) => [state.name, state]))
-  const gateIds = new Set()
+  return byName
+}
+
+function validateGates(gates) {
+  const ids = new Set()
   for (const gate of gates) {
     requireFields(gate.file, gate, ['id', 'title', 'verdict'])
     const match = /^g(\d{2})-[^/]+\.mjs$/.exec(gate.file)
     if (!match || gate.id !== `G${match[1]}`)
       throw new Error(`${gate.file}: gate id must match its file name`)
-    if (Number(match[1]) <= 12)
+    if (Number(match[1]) <= BUILT_IN_GATE_COUNT)
       throw new Error(
         `${gate.file}: G1-G12 are built in and cannot be replaced`,
       )
-    if (gateIds.has(gate.id))
+    if (ids.has(gate.id))
       throw new Error(`${gate.file}: duplicate gate id ${gate.id}`)
-    gateIds.add(gate.id)
+    ids.add(gate.id)
   }
+  return ids
+}
+
+function statesForStep(step, stateByName) {
+  const names = step.states === 'all' ? [...stateByName.keys()] : step.states
+  if (!Array.isArray(names) || !names.length)
+    throw new Error(`${step.file}: states must be 'all' or a non-empty array`)
+  return names.map((name) => {
+    const state = stateByName.get(name)
+    if (!state) throw new Error(`${step.file}: unknown state ${name}`)
+    return state
+  })
+}
+
+function validateSteps(steps, stateByName, gateIds) {
   for (const step of steps) {
     requireFields(step.file, step, ['gate', 'sizes', 'states', 'run'])
     const match = /^g(\d{2})-[^/]+\.mjs$/.exec(step.file)
@@ -136,20 +143,16 @@ export async function discover(root = HERE) {
     if (!gateIds.has(step.gate))
       throw new Error(`${step.file}: no gate module for ${step.gate}`)
     validateSizes(step.file, step.sizes)
-    const names = step.states === 'all' ? [...stateNames] : step.states
-    if (!Array.isArray(names) || !names.length)
-      throw new Error(`${step.file}: states must be 'all' or a non-empty array`)
-    const namedStates = names.map((name) => {
-      const state = stateByName.get(name)
-      if (!state) throw new Error(`${step.file}: unknown state ${name}`)
-      return state
-    })
+    const namedStates = statesForStep(step, stateByName)
     const sharesSize = namedStates.some((state) =>
       step.sizes.some((size) => state.sizes.includes(size)),
     )
     if (!sharesSize)
       throw new Error(`${step.file}: no size in common with any state`)
   }
+}
+
+function validateScenarios(scenarios, stateByName) {
   for (const scenario of scenarios) {
     requireFields(scenario.file, scenario, ['name', 'state', 'expect'])
     const state = stateByName.get(scenario.state)
@@ -160,7 +163,29 @@ export async function discover(root = HERE) {
     if (!sizes.some((size) => state.sizes.includes(size)))
       throw new Error(`${scenario.file}: no size in common with its state`)
   }
-  return { states, gates, steps, scenarios, inpage }
+}
+
+async function readInpage(root) {
+  const inpage = []
+  for (const file of await filesIn(root, 'inpage', '.js'))
+    inpage.push({
+      file,
+      source: await readFile(path.join(root, 'inpage', file), 'utf8'),
+    })
+  return inpage
+}
+
+export async function discover(root = HERE) {
+  const [states, gates, steps, scenarios] = await Promise.all(
+    ['states', 'gates', 'steps', 'g7'].map((directory) =>
+      importModules(root, directory),
+    ),
+  )
+  const stateByName = validateStates(states)
+  const gateIds = validateGates(gates)
+  validateSteps(steps, stateByName, gateIds)
+  validateScenarios(scenarios, stateByName)
+  return { states, gates, steps, scenarios, inpage: await readInpage(root) }
 }
 
 class Page {
@@ -415,21 +440,34 @@ class Page {
     return response.result.value
   }
 
-  async pressPoint(id) {
-    let point = await this.call('pointFor', id)
-    if (point.error) throw new Error(point.error)
-    const outside =
+  pointOutside(point) {
+    return (
       point.x < 0 ||
       point.x > this.viewport.width ||
       point.y < 0 ||
       point.y > this.viewport.height
-    if (outside) {
+    )
+  }
+
+  async pressPoint(id) {
+    let point = await this.call('pointFor', id)
+    if (point.error) throw new Error(point.error)
+    if (this.pointOutside(point)) {
       const top = await this.evaluate(
         `scrollY + (${point.y}) - innerHeight / 2`,
       )
       await this.call('scrollToY', top, 900)
       point = await this.call('pointFor', id)
+      if (point.error) throw new Error(point.error)
     }
+    if (this.pointOutside(point))
+      throw new Error(
+        `target centre (${point.x}, ${point.y}) is outside the viewport after scrolling`,
+      )
+    if (!point.hitOk)
+      throw new Error(
+        `press hits ${point.hit || 'no element'} instead of the target`,
+      )
     return point
   }
 

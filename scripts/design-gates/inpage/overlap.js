@@ -1,5 +1,6 @@
 ;(() => {
   const { isShown, round } = window.__probe.shared
+  const MATRIX_TOLERANCE = 1e-9
 
   function individualMatrix(style) {
     let matrix = new DOMMatrix()
@@ -30,12 +31,15 @@
   const styleOf = (element) => getComputedStyle(element)
   const cssNumber = (value) => parseFloat(value) || 0
 
+  const near = (value, expected) =>
+    Math.abs(value - expected) <= MATRIX_TOLERANCE
+
   function identityLinear(matrix) {
     return (
-      matrix.m11 === 1 &&
-      matrix.m12 === 0 &&
-      matrix.m21 === 0 &&
-      matrix.m22 === 1
+      near(matrix.m11, 1) &&
+      near(matrix.m12, 0) &&
+      near(matrix.m21, 0) &&
+      near(matrix.m22, 1)
     )
   }
 

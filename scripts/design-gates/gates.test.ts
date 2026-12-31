@@ -1068,13 +1068,55 @@ describe('discovered verdict modules', () => {
 })
 
 const FIXTURE_MODULES: Record<string, string> = {
-  'states/alpha.mjs': `export default { name: 'alpha', sizes: [1280, 390], actions: [], ready: 'main' }`,
+  'states/alpha.mjs': `export default {
+  name: 'alpha',
+  sizes: [1280, 390],
+  actions: [{ press: '.wz-print-open' }],
+  ready: 'dialog[open]',
+}`,
   'states/zeta.mjs': `export default { name: 'zeta', sizes: [1440], actions: [], ready: 'main' }`,
-  'gates/g99-example.mjs': `export default { id: 'G99', title: 'Example', verdict: () => ({ status: 'pass', summary: 'ok', failures: [], manual: [] }) }`,
-  'steps/g99-example.mjs': `export default { gate: 'G99', sizes: [1280], states: ['alpha'], run: async () => [] }`,
+  'gates/g99-example.mjs': `export default {
+  id: 'G99',
+  title: 'Example',
+  verdict(parts) {
+    const items = (parts.G99 || []).flatMap((entry) =>
+      (entry.result || []).map((item) => ({ ...item, viewport: entry.size })),
+    )
+    if (!items.length)
+      return { status: 'skipped', summary: 'no heading found', failures: [], manual: [] }
+    const failures = items.filter((item) => !item.text).map((item) => ({
+      selector: item.selector,
+      text: item.text,
+      reason: 'heading has no text',
+      viewport: item.viewport,
+    }))
+    return {
+      status: failures.length ? 'fail' : 'pass',
+      summary: items.length + ' headings measured',
+      measured: { checks: items.length },
+      failures,
+      manual: [],
+    }
+  },
+}`,
+  'steps/g99-example.mjs': `export default {
+  gate: 'G99',
+  sizes: [1280],
+  states: ['alpha'],
+  run: async (page) => page.call('a.measure'),
+}`,
   'g7/example.mjs': `export default { name: 'example', state: 'alpha', expect: () => [] }`,
   'inpage/b.js': `window.__probe.extend('b', {})`,
-  'inpage/a.js': `window.__probe.extend('a', {})`,
+  'inpage/a.js': `window.__probe.extend('a', {
+  measure() {
+    const element = document.querySelector('main h1')
+    if (!element) return []
+    return [{
+      selector: window.__probe.shared.selectorOf(element),
+      text: window.__probe.shared.clean(element.textContent),
+    }]
+  },
+})`,
 }
 
 async function fixtureRoot(overrides: Record<string, string> = {}) {
@@ -1234,6 +1276,47 @@ describe('discover', () => {
     },
   )
 
+  it('runs the fixture verdict through finalise for pass, fail and skipped', async () => {
+    const root = await fixtureRoot()
+    try {
+      const found = await discover(root)
+      const module = found.gates.find(
+        (item: { id: string }) => item.id === 'G99',
+      )
+      const entry = (result: unknown) => [
+        {
+          step: 'g99-example',
+          state: 'alpha',
+          size: 1280,
+          result,
+        },
+      ]
+      const passing = probeData()
+      passing.parts.G99 = entry([{ selector: 'h1', text: 'Heading' }])
+      expect(gate(finalise(passing, [module]), 'G99').status).toBe('pass')
+
+      const failing = probeData()
+      failing.parts.G99 = entry([{ selector: 'h1', text: '' }])
+      expect(gate(finalise(failing, [module]), 'G99')).toMatchObject({
+        status: 'fail',
+        failures: [
+          {
+            selector: 'h1',
+            text: '',
+            reason: 'heading has no text',
+            viewport: 1280,
+          },
+        ],
+      })
+
+      const skipping = probeData()
+      skipping.parts.G99 = entry([])
+      expect(gate(finalise(skipping, [module]), 'G99').status).toBe('skipped')
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
   it('allows a step that shares a size with at least one of its states', async () => {
     const root = await fixtureRoot({
       'steps/g99-example.mjs': `export default { gate: 'G99', sizes: [1280], states: 'all', run: () => [] }`,
@@ -1246,22 +1329,16 @@ describe('discover', () => {
     }
   })
 
-  it('discovers the real states and verdict-only gates without steps or scenarios', async () => {
+  it('contains the shipped states, verdicts and in-page extensions', async () => {
     const found = await discover()
-    expect(found.states.map((item: { name: string }) => item.name)).toEqual([
-      'lightbox-first',
-      'load',
-      'work-filtered',
-    ])
-    expect(found.gates.map((item: { id: string }) => item.id)).toEqual([
-      'G19',
-      'G20',
-    ])
-    expect(found.steps).toEqual([])
-    expect(found.scenarios).toEqual([])
-    expect(found.inpage.map((item: { file: string }) => item.file)).toEqual([
-      'motion.js',
-      'overlap.js',
-    ])
+    expect(found.states.map((item: { name: string }) => item.name)).toEqual(
+      expect.arrayContaining(['lightbox-first', 'load', 'work-filtered']),
+    )
+    expect(found.gates.map((item: { id: string }) => item.id)).toEqual(
+      expect.arrayContaining(['G19', 'G20']),
+    )
+    expect(found.inpage.map((item: { file: string }) => item.file)).toEqual(
+      expect.arrayContaining(['motion.js', 'overlap.js']),
+    )
   })
 })

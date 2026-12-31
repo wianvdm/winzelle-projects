@@ -42,9 +42,9 @@ to gate makes G11 `unknown` rather than passing unmeasured.
 
 ## Adding a gate
 
-Discovery reads each directory by file name, sorted by file name. A gate lands
-as files only; no shared registry or run-order edit is needed. Missing
-directories are empty, and declarations and tests are never loaded.
+Discovery reads each directory in file-name order. A gate lands as files only;
+no shared registry or run-order edit is needed. Missing directories are empty,
+and declarations and tests are never loaded.
 
 - `gates/gNN-slug.mjs`: default export `{ id, title, verdict(parts, survey) }`.
   The id must match the file name and cannot replace G1-G12. `parts[id]` is an
@@ -60,23 +60,39 @@ directories are empty, and declarations and tests are never loaded.
   `window.__probe.extend(name, functions)`. Existing helpers are under
   `window.__probe.shared`; extension names must be unique.
 
-This is the worked fixture used by the discovery tests. The state:
+Each new `.mjs` imported by a test needs a `.d.mts` beside it.
+
+The discovery tests write this fixture. Its state makes one press:
 
 ```js
 // states/alpha.mjs
-export default { name: 'alpha', sizes: [1280, 390], actions: [], ready: 'main' }
-```
-
-The verdict and step:
-
-```js
-// gates/g99-example.mjs
 export default {
-  id: 'G99',
-  title: 'Example',
-  verdict: () => ({ status: 'pass', summary: 'ok', failures: [], manual: [] }),
+  name: 'alpha',
+  sizes: [1280, 390],
+  actions: [{ press: '.wz-print-open' }],
+  ready: 'dialog[open]',
 }
 ```
+
+Its in-page extension finds the subject and measures its text:
+
+```js
+// inpage/a.js
+window.__probe.extend('a', {
+  measure() {
+    const element = document.querySelector('main h1')
+    if (!element) return []
+    return [
+      {
+        selector: window.__probe.shared.selectorOf(element),
+        text: window.__probe.shared.clean(element.textContent),
+      },
+    ]
+  },
+})
+```
+
+The step calls that extension and returns its measurements:
 
 ```js
 // steps/g99-example.mjs
@@ -84,20 +100,53 @@ export default {
   gate: 'G99',
   sizes: [1280],
   states: ['alpha'],
-  run: async () => [],
+  run: async (page) => page.call('a.measure'),
 }
 ```
 
-The optional G7 scenario and in-page extension in that fixture are:
+The verdict reads every entry. It skips when no entry found a subject and
+fails an empty heading with its selector, reason and viewport:
+
+```js
+// gates/g99-example.mjs
+export default {
+  id: 'G99',
+  title: 'Example',
+  verdict(parts) {
+    const items = (parts.G99 || []).flatMap((entry) =>
+      (entry.result || []).map((item) => ({ ...item, viewport: entry.size })),
+    )
+    if (!items.length)
+      return {
+        status: 'skipped',
+        summary: 'no heading found',
+        failures: [],
+        manual: [],
+      }
+    const failures = items
+      .filter((item) => !item.text)
+      .map((item) => ({
+        selector: item.selector,
+        text: item.text,
+        reason: 'heading has no text',
+        viewport: item.viewport,
+      }))
+    return {
+      status: failures.length ? 'fail' : 'pass',
+      summary: items.length + ' headings measured',
+      measured: { checks: items.length },
+      failures,
+      manual: [],
+    }
+  },
+}
+```
+
+The fixture also contains a G7 scenario:
 
 ```js
 // g7/example.mjs
 export default { name: 'example', state: 'alpha', expect: () => [] }
-```
-
-```js
-// inpage/a.js
-window.__probe.extend('a', {})
 ```
 
 A state action is `{ press: '<css>' }`,
@@ -210,8 +259,8 @@ zoom-in is missing or does not settle on the next level. G11's summary counts
 the tile requests the probe answered with its stub; a tile the CSP refused
 never reaches the probe and is not counted.
 
-G6 also guards cascade order: at 1200px and up, where the footer sits four
-across, the footer base row (`.wz-ft-base .wz-ft-base-row`) must be at least
+G6 also guards cascade order: at 1200px and up, where the footer has three
+ruled cells, the footer base row (`.wz-ft-base .wz-ft-base-row`) must be at least
 40px tall. A later padding rule once overrode its padding and left a 24px row
 that source-text tests missed (#115 review). A missing row fails too, so a
 renamed class cannot switch the check off.
@@ -271,8 +320,10 @@ gate, so they are checked in the run outcome rather than under a gate id.
 - Motion samples compare rendered elements per animation frame. An element
   that starts or stops being rendered in a frame is not motion, because it had
   no previous box to move from. Nested movers fold into their outermost moving
-  ancestor only when that ancestor itself changed; a scrollHeight-only change
-  does not fold them into `html`. Document scrolling is recorded separately. Box changes require both
+  ancestor only when that ancestor itself changed. When the page height
+  changes in a frame, html's own box changes, so that frame counts as one
+  mover. A scrollHeight-only change does not itself add a mover. Document
+  scrolling is recorded separately. Box changes require both
   viewport and page coordinates to change, so ordinary and fixed elements do
   not move merely because the document scrolls; sticky/fixed box changes are
   ignored during that scroll. Tolerance is 0.1px.
@@ -305,8 +356,8 @@ gate, so they are checked in the run outcome rather than under a gate id.
 - `states/`: state-driver definitions; ships `load`, `lightbox-first` and
   `work-filtered` at 1280, 1440 and 390.
 - `gates/`: discovered verdict modules and their tests; ships G19 and G20.
-- `steps/`: discovered probe steps (empty until their owner issues land).
-- `g7/`: discovered WhatsApp message scenarios (empty until their owners land).
+- `steps/`: discovered probe steps.
+- `g7/`: discovered WhatsApp message scenarios.
 - `lib/`: Node-side motion-budget and rotated-overlap measurements and tests.
 - `gates.mjs`: pass/fail/manual/skipped verdicts, the network allow-list, the
   shared viewport and reflow lists (`probe.mjs` imports them), the run
