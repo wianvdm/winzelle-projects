@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 
 import step from '../steps/g19-fold.mjs'
 
-const FOLDED = { expanded: 'false', shown: false }
-const OPEN = { expanded: 'true', shown: true }
+const FOLDED = { expanded: 'false', shown: false, clip: 'none' }
+const OPEN = { expanded: 'true', shown: true, clip: 'none', inView: true }
 
 // Selectors and properties as a trial of the step in Chrome reported them.
 const GROWS = { selector: 'html', changed: ['box'] }
@@ -23,37 +23,74 @@ const REVEALED = sampleOf([GROWS], [CLIPS], [CLIPS])
 const INSTANT = sampleOf([GROWS])
 const STILL = sampleOf()
 
-// What the page's animationstart listener recorded during a press.
-const STARTED = { name: 'wz-fold-reveal', onBody: true, duration: '0.2s' }
+// What the page recorded during a press, in Chrome's own strings.
+const RUN = {
+  clips: ['inset(0px 0px 100%)', 'inset(0px)'],
+  direction: 'normal',
+  delay: 0,
+  iterations: 1,
+}
+const STARTED = {
+  name: 'wz-fold-reveal',
+  onBody: true,
+  duration: '0.2s',
+  run: RUN as typeof RUN | undefined,
+}
+const WATCHED = ['inset(0px 0px 62.1862%)', 'inset(0px 0px 4.29421%)', 'none']
+const UNSEEN = ['none', 'none']
 
-interface Run {
-  /** The note before and after each of the two presses. */
-  notes?: { expanded: string; shown: boolean }[]
+/** One press with motion on; what is left out is as on a right page. */
+interface Attempt {
   motion?: ReturnType<typeof sampleOf>
-  reduced?: ReturnType<typeof sampleOf>
-  /** The animations that started during each press. */
   motionStarts?: (typeof STARTED)[]
+  clips?: string[]
+}
+
+// A first frame slower than the reveal: the page grown, the steps open.
+const SLOW: Attempt = { motion: INSTANT, clips: UNSEEN }
+
+interface Run extends Attempt {
+  /** The note before and after each press. */
+  notes?: {
+    expanded: string
+    shown: boolean
+    clip: string
+    inView?: boolean
+  }[]
+  /** Further presses with motion on, on fresh pages. */
+  retries?: Attempt[]
+  reduced?: ReturnType<typeof sampleOf>
   reducedStarts?: (typeof STARTED)[]
   /** Whether the page came to rest after the scroll to the strip. */
   atRest?: boolean
 }
 
-function run({
-  notes = [FOLDED, OPEN, FOLDED, OPEN],
+const pressed = ({
   motion = REVEALED,
-  reduced = INSTANT,
   motionStarts = [STARTED],
+  clips = WATCHED,
+}: Attempt) => ({ sample: motion, record: { starts: motionStarts, clips } })
+
+function run({
+  notes,
+  retries = [],
+  reduced = INSTANT,
   reducedStarts = [],
   atRest = true,
+  ...first
 }: Run = {}) {
-  const readings = [...notes]
-  const starts = [motionStarts, reducedStarts]
+  const presses = [
+    ...[first, ...retries].map(pressed),
+    { sample: reduced, record: { starts: reducedStarts, clips: UNSEEN } },
+  ]
+  const readings = [...(notes ?? presses.flatMap(() => [FOLDED, OPEN]))]
+  const records = presses.map((press) => press.record)
+  const samples = presses.map((press) => press.sample)
   const evaluate = async (expression: string) => {
     if (expression.includes('addEventListener')) return undefined
-    if (expression.includes('removeEventListener')) return starts.shift()
+    if (expression.includes('removeEventListener')) return records.shift()
     return readings.shift()
   }
-  const samples = [motion, reduced]
   const reaches: unknown[] = []
   const result = step.run(
     {
@@ -70,6 +107,11 @@ function run({
   return { result, reaches }
 }
 
+const MOTION = { reducedMotion: false }
+const REDUCED = { reducedMotion: true }
+const NOT_SEEN =
+  'G19 with motion: the reveal was not seen in 3 attempts: the page grew and wz-fold-reveal started, but no frame caught the steps partly clipped'
+
 describe("G19's fold step", () => {
   it('returns both samples when the reveal moved', async () => {
     const { result, reaches } = run()
@@ -80,11 +122,108 @@ describe("G19's fold step", () => {
     expect(reaches).toEqual([{ reducedMotion: true }])
   })
 
-  it('says so when the reveal was over before the first frame', async () => {
-    await expect(run({ motion: INSTANT }).result).resolves.toMatchObject([
-      { name: 'reveal, over before the first frame' },
-      { name: 'reveal, reduced motion' },
+  it('tries a fresh page when no frame caught the reveal', async () => {
+    const { result, reaches } = run({ ...SLOW, retries: [{}] })
+    await expect(result).resolves.toEqual([
+      { name: 'reveal', sample: REVEALED },
+      { name: 'reveal, reduced motion', sample: INSTANT },
     ])
+    expect(reaches).toEqual([MOTION, REDUCED])
+  })
+
+  it.each<[string, Attempt]>([
+    ['only the page grew', SLOW],
+    ['no frame shows the clip part way', { clips: UNSEEN }],
+    [
+      'the frames go from shut straight to open',
+      { clips: ['inset(0px 0px 100%)', 'none'] },
+    ],
+    [
+      'the animation was gone at its start event',
+      { motionStarts: [{ ...STARTED, run: undefined }] },
+    ],
+    ['the sampler missed the clip', { motion: INSTANT }],
+  ])('gives up after three attempts where %s', async (_case, attempt) => {
+    const { result, reaches } = run({ ...attempt, retries: [attempt, attempt] })
+    await expect(result).rejects.toThrow(new Error(NOT_SEEN))
+    expect(reaches).toEqual([MOTION, MOTION])
+  })
+
+  it.each<[string, Attempt, string]>([
+    [
+      'something else moves',
+      { motion: sampleOf([GROWS], [TITLE]) },
+      'moved its transform',
+    ],
+    ['nothing moved', { motion: STILL }, 'the sample saw nothing open'],
+    ['no animation started', { motionStarts: [] }, 'saw none'],
+    [
+      'both keyframes are open',
+      {
+        motion: INSTANT,
+        motionStarts: [
+          { ...STARTED, run: { ...RUN, clips: ['inset(0px)', 'inset(0px)'] } },
+        ],
+      },
+      'runs inset(0px) to inset(0px), normal',
+    ],
+    [
+      'the keyframes are reversed',
+      {
+        motionStarts: [
+          { ...STARTED, run: { ...RUN, clips: [...RUN.clips].reverse() } },
+        ],
+      },
+      'runs inset(0px) to inset(0px 0px 100%), normal',
+    ],
+    [
+      'the keyframes run backwards',
+      {
+        motionStarts: [{ ...STARTED, run: { ...RUN, direction: 'reverse' } }],
+      },
+      'reverse, delay 0, iterations 1; expected',
+    ],
+    [
+      'the reveal waits before it starts',
+      { motionStarts: [{ ...STARTED, run: { ...RUN, delay: 500 } }] },
+      'delay 500',
+    ],
+    [
+      'the reveal plays twice',
+      { motionStarts: [{ ...STARTED, run: { ...RUN, iterations: 2 } }] },
+      'iterations 2',
+    ],
+    [
+      'the steps close while they should open',
+      { clips: ['inset(0px 0px 4%)', 'inset(0px 0px 62%)'] },
+      'clip-path does not only open: inset(0px 0px 4%), inset(0px 0px 62%)',
+    ],
+    [
+      'the steps clip from another side',
+      { clips: ['inset(0px 40% 0px 0px)'] },
+      'clip-path does not only open: inset(0px 40% 0px 0px)',
+    ],
+  ])('throws at once when %s', async (_case, attempt, message) => {
+    const { result, reaches } = run({ ...attempt, retries: [{}] })
+    await expect(result).rejects.toThrow(message)
+    expect(reaches).toEqual([])
+  })
+
+  it.each([
+    ['with motion', [FOLDED, { ...OPEN, clip: 'inset(0px 0px 100%)' }]],
+    [
+      'under reduced motion',
+      [FOLDED, OPEN, FOLDED, { ...OPEN, clip: 'inset(0px 0px 100%)' }],
+    ],
+  ])('throws when a clip is left on the steps %s', async (when, notes) => {
+    await expect(run({ notes }).result).rejects.toThrow(
+      `G19 after the press ${when}: the note reads expanded true, shown true, clip inset(0px 0px 100%), inView true`,
+    )
+  })
+
+  it('throws when the steps open outside the window', async () => {
+    const { result } = run({ notes: [FOLDED, { ...OPEN, inView: false }] })
+    await expect(result).rejects.toThrow('inView false; expected')
   })
 
   it('waits for rest after the scroll to the strip', async () => {
