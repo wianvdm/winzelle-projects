@@ -1,0 +1,472 @@
+/* ===== Job note (spec S6): the folded note under the contact card ===== */
+
+.wz-job-note {
+  margin: 26px 6px 0 10px;
+  transform: rotate(0.4deg);
+}
+
+.wz-job-summary {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  color: var(--color-wz-navy);
+}
+
+.wz-job-sum {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* The drawings' marker disc, small: the same numbers the open steps carry. */
+.wz-job-sum-num {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  font-size: var(--text-wz-1);
+  line-height: 1;
+  border: 1px solid var(--color-wz-navy);
+  border-radius: 50%;
+}
+
+/* ===== The open steps: in the board's row under the card and map print,
+   above the form; in one column inside the note ===== */
+
+.wz-steps-body {
+  grid-area: 2 / 1 / 3 / -1;
+  margin-top: 24px;
+}
+
+.wz-steps-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 24px;
+}
+
+.wz-steps-lead {
+  font-size: var(--text-wz-body);
+  color: var(--color-wz-navy);
+}
+
+.wz-steps-hint {
+  font: 400 var(--text-wz-1) / 1.45 var(--font-wz-serif);
+  color: var(--color-wz-navy);
+}
+
+.wz-steps-run {
+  position: relative;
+  margin-top: 30px;
+}
+
+/* --from, --span and --to are measured from the stations (JobNote.tsx). */
+.wz-steps-line {
+  position: absolute;
+  z-index: 1;
+  top: 13px;
+  left: var(--from, 14%);
+  width: var(--span, 76%);
+  height: 3px;
+  pointer-events: none;
+}
+
+.wz-steps-line::before {
+  content: '';
+  position: absolute;
+  top: 1px;
+  right: 0;
+  left: 0;
+  height: 1.2px;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--color-wz-steel) 0 7px,
+    transparent 7px 11px
+  );
+}
+
+.wz-steps-line-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--color-wz-navy);
+  clip-path: inset(0 calc(100% - var(--to, 0px)) 0 0);
+}
+
+.wz-steps {
+  display: grid;
+  grid-template-columns: 1.2fr 0.95fr 1.1fr 0.9fr;
+  align-items: start;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wz-step {
+  position: relative;
+  padding-top: var(--drop);
+}
+
+.wz-step[data-step='1'] {
+  --drop: 46px;
+  --tilt: -0.9deg;
+}
+
+.wz-step[data-step='2'] {
+  --drop: 78px;
+  --tilt: 0.8deg;
+  margin-left: -7px;
+}
+
+.wz-step[data-step='3'] {
+  --drop: 56px;
+  --tilt: -0.5deg;
+  margin-left: 26px;
+}
+
+.wz-step[data-step='4'] {
+  --drop: 92px;
+  --tilt: 1.3deg;
+  margin-left: -7px;
+}
+
+.wz-step[data-hot],
+.wz-step[data-held] {
+  z-index: 2;
+}
+
+.wz-step-rail {
+  position: absolute;
+  top: 14px;
+  left: calc(50% - 0.6px);
+  width: 1.2px;
+  height: calc(var(--drop) - 14px);
+  background: var(--color-wz-navy);
+}
+
+/* Stations wear the drawings' marker grammar: a paper disc ringed in navy, a
+   heavier ring when passed or pointed at, navy with a white number when
+   held. */
+.wz-step-node {
+  position: absolute;
+  z-index: 4;
+  top: 0;
+  left: calc(50% - 14px);
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  font-size: var(--text-wz-1);
+  line-height: 1;
+  color: var(--color-wz-navy);
+  background: var(--color-wz-sheet);
+  border: 1.5px solid var(--color-wz-navy);
+  border-radius: 50%;
+  box-shadow: 0 1px 2px rgba(16, 38, 58, 0.2);
+}
+
+.wz-step[data-passed] .wz-step-node,
+.wz-step[data-hot] .wz-step-node {
+  border-width: 3px;
+}
+
+.wz-step[data-hot] .wz-step-node {
+  background: #e8f0f5;
+}
+
+.wz-step[data-held] .wz-step-node {
+  color: #ffffff;
+  background: var(--color-wz-navy);
+  border-width: 1.5px;
+}
+
+/* The chosen sheet lifts off the board like a print does: up, square to the
+   eye when held, on a raised shadow that fades in. */
+.wz-step-leaf {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-wz-sheet);
+  border: var(--wz-ink-line);
+  box-shadow: var(--shadow-wz-note);
+  cursor: pointer;
+  transform: translateY(var(--lift, 0px)) rotate(var(--tilt, 0deg));
+  transition: transform 200ms ease;
+}
+
+.wz-step-leaf::after {
+  content: '';
+  position: absolute;
+  inset: -1.5px;
+  box-shadow: var(--shadow-wz-raised);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 200ms ease;
+}
+
+.wz-step[data-hot] .wz-step-leaf {
+  --lift: -4px;
+}
+
+.wz-step[data-hot] .wz-step-leaf::after {
+  opacity: 0.6;
+}
+
+.wz-step[data-held] .wz-step-leaf {
+  --lift: -8px;
+  --tilt: 0deg;
+}
+
+.wz-step[data-held] .wz-step-leaf::after {
+  opacity: 1;
+}
+
+.wz-step-sketch {
+  margin: 0;
+  background: var(--color-wz-sheet);
+  border-bottom: var(--wz-ink-line);
+}
+
+.wz-step-sketch svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.wz-step-sketch-bar {
+  padding: 6px 12px 7px;
+  font-size: var(--text-wz-1);
+  color: var(--color-wz-steel);
+  border-top: var(--wz-hairline);
+}
+
+.wz-sketch-cut {
+  fill: none;
+  stroke: #2b3238;
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+}
+
+.wz-sketch-fine {
+  fill: none;
+  stroke: #525b63;
+  stroke-width: 0.75;
+}
+
+.wz-sketch-mark {
+  fill: none;
+  stroke: var(--color-wz-navy);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.wz-sketch-casing {
+  fill: none;
+  stroke: var(--color-wz-sheet);
+  stroke-width: 3.2;
+}
+
+.wz-sketch-leader {
+  fill: none;
+  stroke: var(--color-wz-steel);
+  stroke-width: 0.9;
+}
+
+.wz-sketch-dot {
+  fill: var(--color-wz-steel);
+}
+
+.wz-sketch-note {
+  font: italic 400 14px var(--font-wz-serif);
+  fill: var(--color-wz-navy);
+}
+
+.wz-sketch-crack {
+  fill: none;
+  stroke: #1b1f23;
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+
+.wz-step-text {
+  padding: 14px 16px 18px;
+}
+
+.wz-step-text p {
+  margin-top: 8px;
+  font-size: var(--text-wz-body);
+  line-height: 1.48;
+}
+
+/* The step's heading is its hold control, drawn like a row of the drawings'
+   parts key: a river edge when pointed at, a navy edge and disc when held. */
+.wz-step-text .wz-step-title {
+  margin-left: -9px;
+  font-size: var(--text-wz-3);
+  line-height: 1.22;
+}
+
+.wz-step-hold {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  width: calc(100% + 9px);
+  min-height: 44px;
+  padding: 6px 8px 6px 6px;
+  color: var(--color-wz-navy);
+  font: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-left: 3px solid transparent;
+  cursor: pointer;
+}
+
+.wz-step-hold-num {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  font-size: var(--text-wz-1);
+  line-height: 1;
+  border: 1px solid var(--color-wz-navy);
+  border-radius: 50%;
+}
+
+.wz-step[data-hot] .wz-step-hold {
+  background: #f1f6f9;
+  border-left-color: var(--color-wz-river);
+}
+
+.wz-step-hold[aria-pressed='true'],
+.wz-step[data-hot] .wz-step-hold[aria-pressed='true'] {
+  background: #e8f0f5;
+  border-left-color: var(--color-wz-navy);
+}
+
+.wz-step-hold[aria-pressed='true'] .wz-step-hold-num {
+  color: #ffffff;
+  background: var(--color-wz-navy);
+}
+
+.wz-step-phone {
+  color: var(--color-wz-navy);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ===== One column: the steps inside the note, down a left-hand line ===== */
+
+@media (max-width: 1099px) {
+  .wz-job-note {
+    margin: 18px 0 0;
+    transform: none;
+  }
+
+  .wz-job-note > .wz-steps-body {
+    margin-top: 0;
+  }
+
+  .wz-steps-head {
+    display: block;
+  }
+
+  .wz-steps-hint {
+    margin-top: 4px;
+  }
+
+  .wz-steps-run {
+    margin-top: 22px;
+  }
+
+  .wz-steps-line {
+    top: var(--from, 22px);
+    left: 12.5px;
+    width: 3px;
+    height: var(--span, calc(100% - 44px));
+  }
+
+  .wz-steps-line::before {
+    top: 0;
+    bottom: 0;
+    left: 1px;
+    width: 1.2px;
+    height: auto;
+    background: repeating-linear-gradient(
+      180deg,
+      var(--color-wz-steel) 0 7px,
+      transparent 7px 11px
+    );
+  }
+
+  .wz-steps-line-fill {
+    clip-path: inset(0 0 calc(100% - var(--to, 0px)) 0);
+  }
+
+  .wz-steps {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 26px;
+    padding-left: 44px;
+  }
+
+  .wz-step[data-step] {
+    margin: 0;
+    padding-top: 0;
+    padding-right: var(--inset, 0px);
+  }
+
+  .wz-step[data-step='2'] {
+    --inset: 14px;
+  }
+
+  .wz-step[data-step='3'] {
+    --inset: 4px;
+  }
+
+  .wz-step[data-step='4'] {
+    --inset: 20px;
+  }
+
+  .wz-step-rail {
+    top: 21.25px;
+    left: -30px;
+    width: 30px;
+    height: 1.5px;
+  }
+
+  .wz-step-node {
+    top: 8px;
+    left: -44px;
+  }
+
+  .wz-step-leaf {
+    transform: translateY(var(--lift, 0px))
+      rotate(calc(var(--tilt, 0deg) * 0.6));
+  }
+
+  .wz-step-sketch svg {
+    max-width: 224px;
+    margin: 0 auto;
+  }
+
+  .wz-step-text {
+    padding: 10px 14px 14px;
+  }
+
+  .wz-step-phone {
+    display: inline-flex;
+    align-items: center;
+    min-height: 48px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wz-step-leaf,
+  .wz-step-leaf::after {
+    transition: none;
+  }
+}

@@ -20,6 +20,7 @@ import {
   incompleteRules,
   REFLOW_WIDTHS,
   VIEWPORTS,
+  reflowViewport,
 } from './gates.mjs'
 import { renderMarkdown } from './report.mjs'
 import { overlapPairs as measureOverlapPairs } from './lib/overlap.mjs'
@@ -27,9 +28,6 @@ import { overlapPairs as measureOverlapPairs } from './lib/overlap.mjs'
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 // VIEWPORTS and REFLOW_WIDTHS come from gates.mjs so the expected screenshot
 // sets there can never drift from what this probe captures.
-const PHONE_BREAKPOINT = 390
-const DESKTOP_REFLOW_HEIGHT = 900
-const PHONE_REFLOW_HEIGHT = 844
 const CONTACT_STEP_PX = 50
 const MAX_TAB_STOPS = 400
 const DIALOG_TAB_PRESSES = 10
@@ -42,7 +40,7 @@ const STATE_READY_POLL_MS = 100
 const BUILT_IN_GATE_COUNT = 12
 // The built-in gates that steps may feed. Their parts hold the gate's own
 // measurements, so step entries collect in parts[gate].bySize.
-const STEPPED_BUILT_IN_GATES = ['G4', 'G5', 'G10', 'G12']
+const STEPPED_BUILT_IN_GATES = ['G4', 'G5', 'G6', 'G10', 'G12']
 // A valid 1x1 PNG: the probe's stand-in for every OpenStreetMap tile.
 const STUB_TILE_PNG_BASE64 =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
@@ -1279,13 +1277,8 @@ async function run(targetUrl, outDir, discovery) {
     parts.G6 = { runs: [] }
     for (const width of REFLOW_WIDTHS) {
       page.phase = `reflow-${width}`
-      const mobile = width <= PHONE_BREAKPOINT
       const result = await step('G6', `reflow ${width}`, async () => {
-        await page.load({
-          width,
-          height: mobile ? PHONE_REFLOW_HEIGHT : DESKTOP_REFLOW_HEIGHT,
-          mobile,
-        })
+        await page.load(reflowViewport(width))
         return page.call('reflow')
       })
       if (result) parts.G6.runs.push({ width, ...result })
