@@ -235,12 +235,26 @@ Three-part overlapping pinboard group:
 
 ### S7. Footer
 
-Full-width white title block bordered by `--wz-ink-line` at top and four ruled columns (`1.2fr 1.5fr 1.15fr 0.95fr` desktop, 2x2 below `1200px`, single column at `<=600px` with label-left fields and `44px` to `48px` link targets):
+Full-width white sheet under a `--wz-ink-line` top rule: a sign-written title block, a grid of three ruled cells and a base row.
 
-1. Unframed logo (`public/content/images/winzelle-logo.jpg`, `alt=""`, `60x60px` desktop, `48x48px` mobile), `Winzelle Projects`, non-breaking claims (`Family-run.`, `NHBRC registered.`, `Free consultations and quotes.`).
-2. `Address`: `10 King Place, Ben Kamma, Port Elizabeth, 6025`; `Area` (confirmed in #102): `We work across Port Elizabeth (Gqeberha), and most of Nelson Mandela Bay depending on the job.`
-3. `Phone`: `082 878 1557`; `Email`: `info@winzelle.co.za`; `Facebook`: `facebook.com/winzelleprojects`.
-4. `On this page`: `What needs doing`, `Our work`, `Our story`, `Contact`.
+Title block, over a double rule (`3px` navy border, `1px` navy line `9px` below it):
+
+- Unframed logo (`public/content/images/winzelle-logo.jpg`, `alt=""`, `84x84px`, `64x64px` below `1100px`).
+- Lettering: `Building work by`, `Winzelle Projects`, non-breaking claims (`Family-run.`, `NHBRC registered.`, `Free consultations and quotes.`).
+- Dial: `Phone` and `082 878 1557` (`tel:+27828781557`, `48px` target), right-aligned.
+
+Grid (`1.35fr 1.1fr 0.85fr`):
+
+1. `Address`: `10 King Place, Ben Kamma, Port Elizabeth, 6025`; `Area` (confirmed in #102): `We work across Port Elizabeth (Gqeberha), and most of Nelson Mandela Bay depending on the job.`
+2. `Email`: `info@winzelle.co.za`; `Facebook`: `facebook.com/winzelleprojects`.
+3. `On this page`: `What needs doing`, `Our work`, `Our story`, `Contact`.
+
+Breakpoints:
+
+- Below `1200px`: two columns; `On this page` spans the second row with its links in a wrapping line.
+- Below `1100px`: the title block stacks (logo, lettering, then the dial left-aligned under a hairline) with smaller lettering; page, email and Facebook links are `44px` targets.
+- At `<=600px`: one column, label-left fields, links listed one per line.
+- Below `360px`: the title block's side padding narrows to `20px`.
 
 Base row below a `1px` navy rule: `© 2026 Winzelle Projects` and `Back to top` (`#`).
 
