@@ -9,6 +9,30 @@ const REVEAL = { selector: BODY, property: 'clipPath' }
 const MAY_MOVE = [PAGE_GROWS, REVEAL]
 const MAY_MOVE_REDUCED = [PAGE_GROWS]
 
+// The keyframes in fold.css and the duration --wz-reveal-ms gives them.
+const REVEAL_ANIMATION = 'wz-fold-reveal'
+const REVEAL_DURATION = '0.2s'
+// A slow first frame hides the reveal from the sampler, and a page with no
+// reveal at all looks the same. CSS sends animationstart even when an
+// animation goes straight to its end, so the page itself says which it was.
+const LISTEN = `(() => {
+  const starts = []
+  const listener = ({ animationName, target }) =>
+    starts.push({
+      name: animationName,
+      onBody: target.matches('${BODY}'),
+      duration: getComputedStyle(target).animationDuration,
+    })
+  document.addEventListener('animationstart', listener, true)
+  window.__g19Fold = { starts, listener }
+})()`
+const READ_STARTS = `(() => {
+  const { starts, listener } = window.__g19Fold
+  document.removeEventListener('animationstart', listener, true)
+  delete window.__g19Fold
+  return starts
+})()`
+
 const FOLDED = { expanded: 'false', shown: false }
 const OPEN = { expanded: 'true', shown: true }
 
@@ -69,11 +93,43 @@ function expectInstant(sample) {
     throw new Error('G19 under reduced motion: the sample saw nothing open')
 }
 
+const revealsIn = (starts) =>
+  starts.filter((start) => start.name === REVEAL_ANIMATION && start.onBody)
+
+function expectRevealStarted(starts) {
+  const durations = revealsIn(starts).map((start) => start.duration)
+  if (durations.length === 1 && durations[0] === REVEAL_DURATION) return
+  throw new Error(
+    `G19 with motion: expected one start of ${REVEAL_ANIMATION} on ${BODY} lasting ${REVEAL_DURATION}, saw ${durations.join(', ') || 'none'}`,
+  )
+}
+
+function expectNoReveal(starts) {
+  if (revealsIn(starts).length)
+    throw new Error(
+      `G19 under reduced motion: ${REVEAL_ANIMATION} started on ${BODY}`,
+    )
+}
+
+// The scroll to the strip brings the sticky bar in, at times after the driver
+// has settled, and the bar is not the note's motion.
+async function scrollToStrip(page) {
+  await page.pressPoint(await page.pressId(STRIP))
+  const { rest, moving } = await page.call('motion.waitForRest')
+  if (!rest)
+    throw new Error(
+      `G19 before the press: no rest; moving: ${moving.join(', ')}`,
+    )
+}
+
 async function sampleOpening(page, context, when) {
   await expectNote(page, FOLDED, `before the press ${when}`)
+  await scrollToStrip(page)
+  await page.evaluate(LISTEN)
   const sample = await context.sampleMotion(PRESS_STRIP, SAMPLE)
+  const starts = await page.evaluate(READ_STARTS)
   await expectNote(page, OPEN, `after the press ${when}`)
-  return sample
+  return { sample, starts }
 }
 
 export default {
@@ -82,14 +138,16 @@ export default {
   states: ['load'],
   async run(page, context) {
     const reveal = await sampleOpening(page, context, 'with motion')
-    const name = revealName(reveal)
+    const name = revealName(reveal.sample)
+    expectRevealStarted(reveal.starts)
     // The first press left the note open, so start again from the folded page.
     await context.reach({ reducedMotion: true })
     const reduced = await sampleOpening(page, context, 'under reduced motion')
-    expectInstant(reduced)
+    expectInstant(reduced.sample)
+    expectNoReveal(reduced.starts)
     return [
-      { name, sample: reveal },
-      { name: 'reveal, reduced motion', sample: reduced },
+      { name, sample: reveal.sample },
+      { name: 'reveal, reduced motion', sample: reduced.sample },
     ]
   },
 }

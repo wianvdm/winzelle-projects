@@ -23,23 +23,45 @@ const REVEALED = sampleOf([GROWS], [CLIPS], [CLIPS])
 const INSTANT = sampleOf([GROWS])
 const STILL = sampleOf()
 
+// What the page's animationstart listener recorded during a press.
+const STARTED = { name: 'wz-fold-reveal', onBody: true, duration: '0.2s' }
+
 interface Run {
   /** The note before and after each of the two presses. */
   notes?: { expanded: string; shown: boolean }[]
   motion?: ReturnType<typeof sampleOf>
   reduced?: ReturnType<typeof sampleOf>
+  /** The animations that started during each press. */
+  motionStarts?: (typeof STARTED)[]
+  reducedStarts?: (typeof STARTED)[]
+  /** Whether the page came to rest after the scroll to the strip. */
+  atRest?: boolean
 }
 
 function run({
   notes = [FOLDED, OPEN, FOLDED, OPEN],
   motion = REVEALED,
   reduced = INSTANT,
+  motionStarts = [STARTED],
+  reducedStarts = [],
+  atRest = true,
 }: Run = {}) {
   const readings = [...notes]
+  const starts = [motionStarts, reducedStarts]
+  const evaluate = async (expression: string) => {
+    if (expression.includes('addEventListener')) return undefined
+    if (expression.includes('removeEventListener')) return starts.shift()
+    return readings.shift()
+  }
   const samples = [motion, reduced]
   const reaches: unknown[] = []
   const result = step.run(
-    { evaluate: async () => readings.shift() },
+    {
+      evaluate,
+      pressId: async () => 1,
+      pressPoint: async () => ({ x: 0, y: 0 }),
+      call: async () => ({ rest: atRest, moving: ['#wz-sticky'] }),
+    },
     {
       sampleMotion: async () => samples.shift()!,
       reach: async (options) => reaches.push(options),
@@ -63,6 +85,12 @@ describe("G19's fold step", () => {
       { name: 'reveal, over before the first frame' },
       { name: 'reveal, reduced motion' },
     ])
+  })
+
+  it('waits for rest after the scroll to the strip', async () => {
+    await expect(run({ atRest: false }).result).rejects.toThrow(
+      'G19 before the press: no rest; moving: #wz-sticky',
+    )
   })
 
   it.each([
@@ -108,6 +136,40 @@ describe("G19's fold step", () => {
     ],
   ])('throws when %s', async (_case, samples, message) => {
     await expect(run(samples).result).rejects.toThrow(new Error(message))
+  })
+
+  const NO_REVEAL_STARTS: [string, (typeof STARTED)[], string][] = [
+    ['no animation started', [], 'none'],
+    ['it started elsewhere', [{ ...STARTED, onBody: false }], 'none'],
+    ['another animation started', [{ ...STARTED, name: 'wz-other' }], 'none'],
+    ['it lasts no time', [{ ...STARTED, duration: '0s' }], '0s'],
+    ['it started twice', [STARTED, STARTED], '0.2s, 0.2s'],
+  ]
+  const PATHS: [string, ReturnType<typeof sampleOf>][] = [
+    ['a watched reveal', REVEALED],
+    ['only the page grown', INSTANT],
+  ]
+
+  describe.each(PATHS)('with %s', (_path, motion) => {
+    it.each(NO_REVEAL_STARTS)(
+      'throws when %s',
+      async (_case, motionStarts, seen) => {
+        await expect(run({ motion, motionStarts }).result).rejects.toThrow(
+          new Error(
+            `G19 with motion: expected one start of wz-fold-reveal on #wz-steps-body lasting 0.2s, saw ${seen}`,
+          ),
+        )
+      },
+    )
+  })
+
+  it('throws when the reveal starts under reduced motion', async () => {
+    const reducedStarts = [{ ...STARTED, duration: '0s' }]
+    await expect(run({ reducedStarts }).result).rejects.toThrow(
+      new Error(
+        'G19 under reduced motion: wz-fold-reveal started on #wz-steps-body',
+      ),
+    )
   })
 
   it('reads the frames before t = 0 too', async () => {
