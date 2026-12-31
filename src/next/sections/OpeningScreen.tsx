@@ -32,6 +32,15 @@ function WhatsAppIcon() {
   )
 }
 
+/** Paper grain for a sheet or tile; its filter is defined once, by the page. */
+export function Grain() {
+  return (
+    <svg className="wz-grain" aria-hidden="true" focusable="false">
+      <rect width="100%" height="100%" filter="url(#wz-paper-noise)" />
+    </svg>
+  )
+}
+
 /**
  * NHBRC stamp (spec S2): registered. The registration number renders, and
  * joins the stamp's name, only once one is supplied; empty, the slot adds
@@ -91,6 +100,7 @@ export function OpeningScreen({
     <section className="wz-opening" aria-labelledby="wz-title">
       <div className="wz-wrap wz-opening-board">
         <div className="wz-headline wz-pin">
+          <Grain />
           <h1 className="wz-title" id="wz-title">
             {opening.headline}
           </h1>

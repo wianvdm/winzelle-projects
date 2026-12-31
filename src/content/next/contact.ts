@@ -109,6 +109,7 @@ export const privacyNotes = {
 
 /** Footer title block and base row (spec S7). */
 export const footer = {
+  byLine: 'Building work by',
   claims: [
     'Family-run.',
     'NHBRC registered.',

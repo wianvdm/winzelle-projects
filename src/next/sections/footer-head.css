@@ -1,0 +1,148 @@
+/* ===== Footer title block (spec S7): the firm sign-written over a double
+   rule, the phone painted big ===== */
+
+.wz-ft .wz-ft-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 20px 36px;
+  padding: 42px 0 32px;
+  border-bottom: 3px solid var(--color-wz-navy);
+}
+
+/* The double rule: the thick line is the border, the thin one hangs below. */
+.wz-ft .wz-ft-head::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: -9px;
+  left: 0;
+  border-top: 1px solid var(--color-wz-navy);
+  pointer-events: none;
+}
+
+.wz-ft .wz-ft-logo {
+  flex: none;
+  width: 84px;
+  height: 84px;
+}
+
+.wz-ft .wz-ft-lettering {
+  flex: 1;
+  min-width: 0;
+}
+
+.wz-ft .wz-ft-by {
+  margin-bottom: 4px;
+  color: var(--color-wz-steel);
+  font-size: var(--text-wz-3);
+  letter-spacing: 0.18em;
+}
+
+.wz-ft .wz-ft-name {
+  font-size: var(--text-wz-h2);
+  line-height: 1.05;
+  letter-spacing: 0.06em;
+}
+
+.wz-ft .wz-ft-claims {
+  margin-top: 10px;
+  color: var(--color-wz-steel);
+  font-size: var(--text-wz-body);
+  line-height: 1.4;
+}
+
+/* A claim moves to the next line whole, and wraps inside itself only when
+   the line is narrower than the claim. */
+.wz-ft .wz-ft-claims .wz-nowrap {
+  display: inline-block;
+  max-width: 100%;
+  white-space: normal;
+}
+
+.wz-ft .wz-ft-dial {
+  text-align: right;
+}
+
+.wz-ft .wz-ft-dial-label {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--color-wz-steel);
+  font-size: var(--text-wz-1);
+  letter-spacing: 0.16em;
+}
+
+.wz-ft .wz-ft-phone {
+  min-height: 48px;
+  color: var(--color-wz-navy);
+  font-size: var(--text-wz-4);
+  line-height: 1.1;
+  letter-spacing: 0.05em;
+  text-decoration: none;
+}
+
+@media (hover: hover) {
+  .wz-ft .wz-ft-phone:hover {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 6px;
+  }
+}
+
+/* The footer's wrap drops its side padding here, so the head carries its
+   own. */
+@media (max-width: 1199px) {
+  .wz-ft .wz-ft-head {
+    padding-inline: 48px;
+  }
+}
+
+@media (max-width: 1099px) {
+  .wz-ft .wz-ft-head {
+    flex-wrap: wrap;
+    padding: 26px 38px 22px;
+  }
+
+  .wz-ft .wz-ft-logo {
+    width: 64px;
+    height: 64px;
+  }
+
+  /* The logo stands above the lettering, so the by-line and claims take the
+     full column. */
+  .wz-ft .wz-ft-lettering {
+    flex-basis: 100%;
+  }
+
+  .wz-ft .wz-ft-by {
+    font-size: var(--text-wz-body);
+  }
+
+  .wz-ft .wz-ft-name {
+    font-size: var(--text-wz-4);
+  }
+
+  .wz-ft .wz-ft-claims {
+    margin-top: 8px;
+    font-size: var(--text-wz-1);
+  }
+
+  .wz-ft .wz-ft-dial {
+    width: 100%;
+    margin-top: 2px;
+    padding-top: 12px;
+    text-align: left;
+    border-top: var(--wz-hairline);
+  }
+
+  .wz-ft .wz-ft-phone {
+    font-size: var(--text-wz-3);
+  }
+}
+
+/* At 320px the lettered name and the wider side padding do not both fit. */
+@media (max-width: 359px) {
+  .wz-ft .wz-ft-head {
+    padding-inline: 20px;
+  }
+}

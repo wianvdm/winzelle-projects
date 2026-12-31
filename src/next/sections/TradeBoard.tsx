@@ -18,6 +18,7 @@ import {
   PANEL_WHATSAPP_ID,
   scrollBehavior,
 } from './ExplorerSheet.tsx'
+import { Grain } from './OpeningScreen.tsx'
 import { STICKY_CLEARANCE_PX } from './StickyBar.tsx'
 // The shared board styles first, so this section's rules override them.
 import '../next.css'
@@ -82,6 +83,7 @@ function TradeTile({ trade, open }: { trade: Trade; open: boolean }) {
       aria-controls={PANEL_ID}
       onClick={pickTrade}
     >
+      <Grain />
       <TileDrawing view="fixed" crop="tile" />
       <span className="wz-tile-name">{trade.label}</span>
       <span className="wz-tile-slot wz-voice" aria-hidden="true">

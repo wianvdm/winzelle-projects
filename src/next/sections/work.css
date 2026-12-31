@@ -526,9 +526,3 @@ html:has(.wz-lightbox[open]) {
     min-height: 48px;
   }
 }
-
-@media (max-width: 520px) {
-  .wz-prints .wz-print figcaption {
-    letter-spacing: 0.02em;
-  }
-}
