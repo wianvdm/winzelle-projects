@@ -921,10 +921,35 @@ describe('G10 and the interactions a landed section must have', () => {
 })
 
 describe('incompleteRules (--expect-complete)', () => {
+  // Written out here, not imported, so an id dropped from the code fails a test.
+  const EXPECTED_IDS = [
+    'G1',
+    'G2',
+    'G3',
+    'G4',
+    'G5',
+    'G6',
+    'G7',
+    'G8',
+    'G9',
+    'G10',
+    'G11',
+    'G12',
+    'G16',
+    'G17',
+    'G18',
+    'G19',
+    'G20',
+    'G21',
+    'G22',
+    'G23',
+    'G24',
+    'G25',
+  ]
+
   function wholePage(): ProbeResult {
-    const ids = ['G1', 'G2', 'G3', 'G4', 'G5', 'G6', 'G7', 'G8', 'G9', 'G10']
     const gates = Object.fromEntries(
-      [...ids, 'G11', 'G12'].map((id) => [
+      EXPECTED_IDS.map((id) => [
         id,
         {
           id,
@@ -944,6 +969,38 @@ describe('incompleteRules (--expect-complete)', () => {
 
   it('finds nothing on a page with every section, no skipped gate and no pending rule', () => {
     expect(incompleteRules(wholePage())).toEqual([])
+  })
+
+  it.each(EXPECTED_IDS)('reports %s when the result lacks it', (id) => {
+    const result = wholePage()
+    delete result.gates[id]
+    expect(incompleteRules(result)).toEqual([`${id}: missing`])
+  })
+
+  it('reports several missing gates in gate order', () => {
+    const result = wholePage()
+    delete result.gates['G25']
+    delete result.gates['G2']
+    delete result.gates['G16']
+    expect(incompleteRules(result)).toEqual([
+      'G2: missing',
+      'G16: missing',
+      'G25: missing',
+    ])
+  })
+
+  it('reports every gate of a run without any', () => {
+    const result = wholePage()
+    result.gates = {}
+    expect(incompleteRules(result)).toEqual(
+      EXPECTED_IDS.map((id) => `${id}: missing`),
+    )
+  })
+
+  it('accepts a discovered gate that is not expected', () => {
+    const result = wholePage()
+    result.gates['G99'] = { ...result.gates['G1']!, id: 'G99' }
+    expect(incompleteRules(result)).toEqual([])
   })
 
   it('reports every skipped gate and the pending G12 structure rules', () => {
