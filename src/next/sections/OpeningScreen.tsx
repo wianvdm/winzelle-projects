@@ -32,6 +32,27 @@ function WhatsAppIcon() {
   )
 }
 
+/** The hand stroke under the slip's "free". */
+function FreeStroke() {
+  return (
+    <svg
+      className="wz-free-stroke"
+      viewBox="0 0 40 6"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path
+        d="M1 4.2C8 1.4 15 5.2 22 3S34 2.4 39 3.8"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+    </svg>
+  )
+}
+
 /** Paper grain for a sheet or tile; its filter is defined once, by the page. */
 export function Grain() {
   return (
@@ -104,7 +125,9 @@ export function OpeningScreen({
           <h1 className="wz-title" id="wz-title">
             {opening.headline}
           </h1>
-          <p className="wz-title-sub">{opening.subtitle}</p>
+          <p className="wz-title-sub">
+            <span className="wz-who">{opening.whoLine}</span> {opening.subtitle}
+          </p>
           <div className="wz-act">
             <a
               className="wz-whatsapp"
@@ -122,9 +145,16 @@ export function OpeningScreen({
                 {contactFacts.phoneDisplay}
               </a>
             </span>
+            <p className="wz-free wz-pin">
+              {opening.freeQuoteLead}{' '}
+              <span className="wz-free-word">
+                {opening.freeQuoteWord}
+                <FreeStroke />
+              </span>
+              .
+            </p>
+            <p className="wz-meta-note">{privacyNotes.whatsapp}</p>
           </div>
-          <p className="wz-act-free">{opening.freeQuoteNote}</p>
-          <p className="wz-meta-note">{privacyNotes.whatsapp}</p>
         </div>
 
         <Header currentSectionId={currentSectionId} />

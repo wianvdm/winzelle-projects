@@ -31,7 +31,7 @@ function renderOpening() {
 
 describe('OpeningScreen', () => {
   it('holds the headline sheet: h1, line of trades, actions and the free note', () => {
-    renderOpening()
+    const { container } = renderOpening()
 
     expect(
       screen.getByRole('heading', {
@@ -58,7 +58,34 @@ describe('OpeningScreen', () => {
       'tel:+27828781557',
       'tel:+27828781557',
     ])
-    expect(screen.getByText('The visit and the quote are free.')).toBeDefined()
+    expect(container.querySelector('.wz-free')?.textContent).toBe(
+      'The visit and the quote are free.',
+    )
+  })
+
+  it('names who and where in its own line at the head of the subtitle', () => {
+    const { container } = renderOpening()
+
+    const who = container.querySelector('.wz-title-sub > span.wz-who')
+    expect(who?.textContent).toBe(
+      'A family business working across Port Elizabeth (Gqeberha) and most of Nelson Mandela Bay.',
+    )
+    expect(who?.parentElement?.textContent).toContain('Bay. Paving, walls,')
+  })
+
+  it('orders the action, the phone line, the pinned free visit slip and the Meta note', () => {
+    const { container } = renderOpening()
+
+    const actions = [...(container.querySelector('.wz-act')?.children ?? [])]
+    expect(actions.map((action) => action.getAttribute('class'))).toEqual([
+      'wz-whatsapp',
+      'wz-act-phone',
+      'wz-free wz-pin',
+      'wz-meta-note',
+    ])
+    const stroke = actions[2].querySelector('.wz-free-word > svg')
+    expect(stroke?.getAttribute('aria-hidden')).toBe('true')
+    expect(stroke?.getAttribute('focusable')).toBe('false')
   })
 
   it('notes beside the opening actions that WhatsApp is run by Meta', () => {

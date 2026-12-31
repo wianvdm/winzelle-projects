@@ -204,18 +204,25 @@
 }
 
 .wz-title-sub {
-  max-width: 25em;
-  margin: 16px 0 0;
+  margin: 12px 0 0;
   color: var(--color-wz-steel);
-  font-size: var(--text-wz-3);
+  font-size: var(--text-wz-body);
   line-height: 1.4;
 }
 
+.wz-who {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--color-wz-navy);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
 .wz-act {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: 10px 20px;
+  gap: 8px 22px;
   margin-top: 20px;
   padding-top: 18px;
   border-top: var(--wz-pencil-rule);
@@ -245,11 +252,31 @@
   }
 }
 
-.wz-act-free {
-  margin: 11px 0 0;
-  color: var(--color-wz-steel);
-  font-size: var(--text-wz-1);
-  line-height: 1.35;
+.wz-free {
+  position: relative;
+  margin: 0;
+  padding: 13px 14px 9px;
+  color: var(--color-wz-navy);
+  font: 600 var(--text-wz-body) / 1.25 var(--font-wz-serif);
+  text-wrap: balance;
+  background: var(--color-wz-tag-paper);
+  border: var(--wz-hairline);
+  box-shadow: var(--shadow-wz-note);
+  transform: rotate(1.6deg);
+}
+
+.wz-free-word {
+  position: relative;
+  display: inline-block;
+}
+
+.wz-free-stroke {
+  position: absolute;
+  left: 0;
+  bottom: -5px;
+  width: 100%;
+  height: 6px;
+  overflow: visible;
 }
 
 /* Small print beside the main WhatsApp actions (spec S6 privacy notes). */
@@ -260,7 +287,22 @@
 }
 
 .wz-headline .wz-meta-note {
+  margin: 0;
   line-height: 1.35;
+}
+
+/* From 1100px the slip and the Meta note stand beside the button and the
+   phone line; below, markup order stacks all four. */
+@media (min-width: 1100px) {
+  .wz-free {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .wz-headline .wz-meta-note {
+    grid-column: 2;
+    grid-row: 2;
+  }
 }
 
 /* On the sheet's top-right corner, clear of the headline. */
@@ -329,6 +371,27 @@
     box-shadow 220ms ease;
 }
 
+/* The opening prints step back so the headline and the WhatsApp action
+   lead. */
+@media (min-width: 1100px) {
+  .wz-cluster .wz-print {
+    padding: 16px 16px 3px;
+    box-shadow: var(--shadow-wz-note);
+  }
+
+  .wz-cluster .wz-print:focus-within {
+    box-shadow: var(--shadow-wz-raised);
+  }
+}
+
+/* Repeated for the cluster, whose resting shadow would outrank the shared
+   print's lifted one. */
+@media (hover: hover) {
+  .wz-cluster .wz-print:hover {
+    box-shadow: var(--shadow-wz-raised);
+  }
+}
+
 /* Board position (x, y, width on the 1184px board), tilt, aspect and crop
    per print. The roof crop keeps the lifted tile below the frame. */
 .wz-opening-paving-forecourt {
@@ -365,6 +428,52 @@
   --r: -1.8deg;
   --ar: 4 / 3;
   --op: 50% 50%;
+}
+
+/* Wide desktops: smaller prints with board between them, a tighter sheet and
+   a larger action. */
+@media (min-width: 1280px) {
+  .wz-opening-paving-forecourt {
+    --x: 690;
+    --y: 40px;
+    --w: 262;
+  }
+
+  .wz-opening-roof-verge-paint {
+    --x: 1000;
+    --y: 70px;
+    --w: 160;
+  }
+
+  .wz-opening-kitchenette-l {
+    --x: 706;
+    --y: 318px;
+    --w: 244;
+  }
+
+  .wz-opening-waterproof-curve {
+    --x: 994;
+    --y: 340px;
+    --w: 172;
+  }
+
+  .wz-headline {
+    padding-top: 28px;
+  }
+
+  .wz-title-sub {
+    margin-top: 10px;
+  }
+
+  .wz-act {
+    margin-top: 16px;
+    padding-top: 16px;
+  }
+
+  .wz-act .wz-whatsapp {
+    min-height: 64px;
+    padding: 16px 36px;
+  }
 }
 
 /* Narrow desktops: the prints pin in two staggered columns in the space
@@ -436,7 +545,7 @@
   .wz-opening-board {
     display: flex;
     flex-direction: column;
-    gap: 26px;
+    gap: 14px;
     padding-bottom: 8px;
   }
 
@@ -479,8 +588,25 @@
   }
 
   .wz-act {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
     margin-top: 12px;
     padding-top: 12px;
+  }
+
+  .wz-act .wz-whatsapp {
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    padding: 15px 12px;
+  }
+
+  /* One line on a phone, so the first prints reach the first screen. */
+  .wz-free {
+    justify-self: start;
+    margin: 2px 0 0 2px;
+    padding: 9px 11px 7px;
+    white-space: nowrap;
   }
 
   .wz-title {
@@ -488,18 +614,18 @@
   }
 
   .wz-title-sub {
-    font-size: var(--text-wz-body);
+    margin-top: 10px;
   }
 
   .wz-seal {
     position: relative;
     top: auto;
     left: auto;
-    width: 92px;
-    height: 92px;
-    /* Overlaps the sheet's corner by its 18px bottom padding, no more, so
-       the stamp never sits on the last line of text. */
-    margin: -44px 10px -6px auto;
+    width: 108px;
+    height: 108px;
+    /* Overlaps the sheet's corner beside the Meta note; the right-hand prints
+       start lower, so it never sits on a pin or a photo. */
+    margin: -36px 8px -70px auto;
   }
 
   .wz-cluster {
@@ -511,6 +637,11 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 20px 14px;
     height: auto;
+    margin-top: 18px;
+  }
+
+  .wz-cluster .wz-pinned:nth-child(even) {
+    margin-top: 48px;
   }
 
   .wz-act-phone a {
@@ -532,5 +663,12 @@
   .wz-sticky-name {
     font-size: var(--text-wz-1);
     letter-spacing: 0.02em;
+  }
+}
+
+/* On one line the slip would hang over the sheet's edge at 320px. */
+@media (max-width: 359px) {
+  .wz-free {
+    white-space: normal;
   }
 }
