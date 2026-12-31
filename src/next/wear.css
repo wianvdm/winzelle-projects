@@ -6,7 +6,9 @@
    column; y is px from the section's top. Each mark keeps 28px from sheet,
    print and note edges and from the pins (phone gutter pinholes: from the pins
    only), first screens carry pinholes only and no screen holds more than two
-   non-pinhole marks. */
+   non-pinhole marks. The chips, the slivers and the two holes at y 851 sit away
+   from the reference build's places, which break these rules once a filter
+   makes "Our work" shorter. */
 .wz-home {
   --wz-wear-hole-core: 0.34;
   --wz-wear-hole-halo: 0.08;
@@ -76,7 +78,8 @@
   }
 
   /* The bare strip right of the prints: chip, sliver and dent, far enough
-     apart that no screen shows all three. */
+     apart that no screen shows all three. The sliver starts below the longest
+     filtered board, so only the full one shows it. */
   .wz-home > main > #wz-work {
     background-image:
       var(--wz-wear-chip), var(--wz-wear-sliver), var(--wz-wear-dent),
@@ -91,8 +94,8 @@
       8px 8px,
       8px 8px;
     background-position:
-      calc(50% + 585px) 420px,
-      calc(50% + 575px) 900px,
+      calc(50% + 588px) 401px,
+      calc(50% + 590px) 1250px,
       calc(50% + 580px) 2250px,
       calc(50% + 360px) 1600px,
       calc(50% + 363px) 1604px,
@@ -152,14 +155,14 @@
       8px 8px,
       8px 8px;
     background-position:
-      calc(50% + 680px) 330px,
-      calc(50% - 680px) 1000px,
+      calc(50% + 680px) 247px,
+      calc(50% - 680px) 1250px,
       calc(50% + 678px) 2250px,
       calc(50% - 656px) 396px,
       calc(50% - 653px) 400px,
       calc(50% - 657px) 401px,
-      calc(50% + 654px) 896px,
-      calc(50% + 657px) 900px,
+      calc(50% + 668px) 851px,
+      calc(50% + 671px) 855px,
       calc(50% + 660px) 2096px,
       calc(50% + 662px) 2100px,
       calc(50% - 660px) 2396px,
@@ -181,23 +184,14 @@
       right 6px top 2104px;
   }
 
-  /* The chip sits in the bare board beside a print. The holes at y 3800 sit
-     2px further out, clear of the turned print that reaches x 13 there. */
+  /* The holes at y 3800 sit 2px further out, clear of the turned print that
+     reaches x 13 there. */
   .wz-home > main > #wz-work {
     background-image:
-      var(--wz-wear-chip), var(--wz-wear-hole), var(--wz-wear-hole),
       var(--wz-wear-hole), var(--wz-wear-hole), var(--wz-wear-hole),
-      var(--wz-wear-hole);
-    background-size:
-      auto,
-      8px 8px,
-      8px 8px,
-      8px 8px,
-      8px 8px,
-      8px 8px,
-      8px 8px;
+      var(--wz-wear-hole), var(--wz-wear-hole), var(--wz-wear-hole);
+    background-size: 8px 8px;
     background-position:
-      right 77px top 1840px,
       left 4px top 900px,
       left 6px top 904px,
       right 4px top 2600px,
@@ -206,16 +200,24 @@
       left 3px top 3804px;
   }
 
+  /* The chip sits in the bare board at the section's foot: no place among the
+     prints stays clear under every filter. */
   .wz-home > main > #wz-story {
     background-image:
       var(--wz-wear-hole), var(--wz-wear-hole), var(--wz-wear-hole),
-      var(--wz-wear-hole);
-    background-size: 8px 8px;
+      var(--wz-wear-hole), var(--wz-wear-chip);
+    background-size:
+      8px 8px,
+      8px 8px,
+      8px 8px,
+      8px 8px,
+      auto;
     background-position:
       left 4px top 420px,
       left 6px top 424px,
       right 8px top 1000px,
-      right 5px top 1003px;
+      right 5px top 1003px,
+      right 77px top 1228px;
   }
 
   .wz-home > main > #wz-contact {
