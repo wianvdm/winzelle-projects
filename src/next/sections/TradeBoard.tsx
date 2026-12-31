@@ -54,6 +54,19 @@ function revealExplorer() {
   window.scrollBy({ top, behavior: scrollBehavior() })
 }
 
+/**
+ * Starts the landing of the sheet's new drawing at the press. Chrome holds a
+ * CSS animation pending until its first frame is painted, and after a press
+ * that refills the sheet and Our work that wait carries the landing past its
+ * time (G19).
+ */
+function startLandingAtPress() {
+  const landing = document.querySelector(`#${PANEL_ID} .wz-landing`)
+  // jsdom has no getAnimations.
+  for (const animation of landing?.getAnimations?.() ?? [])
+    animation.startTime = document.timeline.currentTime
+}
+
 /** A symptom slip's press. Only the press that chooses a slip reveals. */
 export function useSlipPress(): (symptomId: SymptomId) => void {
   const { symptomId, pickSymptom } = usePickState()
@@ -61,7 +74,9 @@ export function useSlipPress(): (symptomId: SymptomId) => void {
     const choosing = pressedId !== symptomId
     // The sheet must show the slip's trade before its position is measured.
     flushSync(() => pickSymptom(pressedId))
-    if (choosing) revealExplorer()
+    if (!choosing) return
+    startLandingAtPress()
+    revealExplorer()
   }
 }
 

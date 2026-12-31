@@ -52,7 +52,26 @@ beforeEach(() => {
   window.scrollBy = vi.fn()
 })
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  Reflect.deleteProperty(Element.prototype, 'getAnimations')
+  Reflect.deleteProperty(document, 'timeline')
+})
+
+/** jsdom has neither animations nor a timeline; one animation stands in. */
+function stubLanding(pressTime: number) {
+  const animation = { startTime: null as number | null }
+  const getAnimations = vi.fn(() => [animation])
+  Object.defineProperty(Element.prototype, 'getAnimations', {
+    configurable: true,
+    value: getAnimations,
+  })
+  Object.defineProperty(document, 'timeline', {
+    configurable: true,
+    value: { currentTime: pressTime },
+  })
+  return { animation, getAnimations }
+}
 
 function renderBoard() {
   render(
@@ -157,6 +176,23 @@ describe('Symptom slips', () => {
     expect(pressedSlips()).toEqual([])
     expect(openTradeName()).toBe(getTrade('damp').label)
     expect(status()).toBe(NONE_CHOSEN)
+  })
+
+  it("start the new drawing's landing at the choosing press, not the dropping one", () => {
+    renderBoard()
+    const { animation, getAnimations } = stubLanding(1234)
+
+    fireEvent.click(slip('Water coming in?'))
+
+    expect(animation.startTime).toBe(1234)
+    expect(getAnimations.mock.contexts).toEqual([
+      document.querySelector('#wz-panel .wz-landing'),
+    ])
+    animation.startTime = null
+
+    fireEvent.click(slip('Water coming in?'))
+
+    expect(animation.startTime).toBeNull()
   })
 
   it('lose their press to a tile press', () => {

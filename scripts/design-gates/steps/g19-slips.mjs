@@ -15,7 +15,11 @@ const REFLOWING = {
   'div.wz-tray': '.wz-tray',
 }
 // How far each part may move in page coordinates: not at all, its height by the
-// status line's own change, or down by that change.
+// status line's own change, or down by that change. An html frame could also
+// hide a sideways or resizing move further on, so x and width never change
+// there either: the sheet keeps its top beside the tiles and follows the status
+// line when stacked under them, and what comes after may shift vertically as
+// the sheet and Our work change height.
 const PARTS = [
   { selector: '.wz-opening', moves: 'nothing' },
   { selector: '#wz-what-title', moves: 'nothing' },
@@ -26,6 +30,13 @@ const PARTS = [
   { selector: '.wz-tray', moves: 'height' },
   { selector: '.wz-tiles-lead', moves: 'down' },
   { selector: '.wz-tile', moves: 'down' },
+  { selector: '#wz-panel', moves: 'sheet' },
+  { selector: '.wz-unsure', moves: 'vertically' },
+  { selector: '#wz-sticky', moves: 'vertically' },
+  { selector: '#wz-work', moves: 'vertically' },
+  { selector: '#wz-story', moves: 'vertically' },
+  { selector: '#wz-contact', moves: 'vertically' },
+  { selector: '.wz-ft', moves: 'vertically' },
 ]
 const STATUS = '.wz-symptom-status'
 const STILL_PX = 0.5
@@ -118,7 +129,16 @@ function moverProblems(sample, lands) {
   return problems
 }
 
-function shiftOf(part, grown) {
+// On one column the sheet starts where the tray ends.
+function isStacked(boxes) {
+  const [tray] = boxes['.wz-tray']
+  return boxes['#wz-panel'][0].y >= tray.y + tray.h - STILL_PX
+}
+
+// The change each side of a part's box must show. A side left out is free.
+function shiftOf(part, { grown, stacked }) {
+  if (part.moves === 'vertically') return { x: 0, w: 0 }
+  if (part.moves === 'sheet') return { x: 0, w: 0, y: stacked ? grown : 0 }
   return {
     x: 0,
     y: part.moves === 'down' ? grown : 0,
@@ -128,20 +148,23 @@ function shiftOf(part, grown) {
 }
 
 function isAt(box, was, shift) {
-  return ['x', 'y', 'w', 'h'].every(
-    (side) => Math.abs(box[side] - was[side] - shift[side]) <= STILL_PX,
+  return Object.entries(shift).every(
+    ([side, by]) => Math.abs(box[side] - was[side] - by) <= STILL_PX,
   )
 }
 
 function placeProblems({ before, after }) {
-  const grown = heightOf(after, STATUS) - heightOf(before, STATUS)
+  const change = {
+    grown: heightOf(after, STATUS) - heightOf(before, STATUS),
+    stacked: isStacked(before),
+  }
   return PARTS.flatMap((part) => {
     const was = before[part.selector]
     const now = after[part.selector]
     // A renamed class must not switch its check off.
     if (!was.length || was.length !== now.length)
       return [`${part.selector} is not on the page as before`]
-    const shift = shiftOf(part, grown)
+    const shift = shiftOf(part, change)
     const astray = now.filter((box, index) => !isAt(box, was[index], shift))
     return astray.length ? [`${part.selector} changed place or size`] : []
   })

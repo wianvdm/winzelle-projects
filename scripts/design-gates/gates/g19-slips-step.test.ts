@@ -41,6 +41,7 @@ type Box = { x: number; y: number; w: number; h: number }
 type Boxes = Record<string, Box[]>
 
 const box = (y: number, h: number): Box => ({ x: 0, y, w: 400, h })
+const sheetAt = (x: number, y: number): Box => ({ x, y, w: 700, h: 1200 })
 
 // The tray before a press and after one that shortens the status line by 21px.
 const BEFORE: Boxes = {
@@ -55,6 +56,13 @@ const BEFORE: Boxes = {
   html: [box(0, 6000)],
   '#wz-what': [box(700, 900)],
   '.wz-tray': [box(712, 800)],
+  '#wz-panel': [sheetAt(500, 722)],
+  '.wz-unsure': [box(1552, 230)],
+  '#wz-sticky': [box(300, 64)],
+  '#wz-work': [box(1900, 2000)],
+  '#wz-story': [box(3900, 600)],
+  '#wz-contact': [box(4500, 900)],
+  '.wz-ft': [box(5400, 600)],
 }
 const AFTER: Boxes = {
   ...BEFORE,
@@ -64,7 +72,17 @@ const AFTER: Boxes = {
   html: [box(0, 5200)],
   '#wz-what': [box(700, 879)],
   '.wz-tray': [box(712, 779)],
+  '#wz-panel': [{ ...sheetAt(500, 722), h: 1168 }],
+  '.wz-unsure': [box(1531, 230)],
+  '#wz-work': [box(1900, 1200)],
+  '#wz-story': [box(3100, 600)],
+  '#wz-contact': [box(3700, 900)],
+  '.wz-ft': [box(4600, 600)],
 }
+
+// One column: the sheet starts where the tray ends and follows its height.
+const STACKED_BEFORE: Boxes = { ...BEFORE, '#wz-panel': [sheetAt(0, 1536)] }
+const STACKED_AFTER: Boxes = { ...AFTER, '#wz-panel': [sheetAt(0, 1515)] }
 const moved = (selector: string, boxes: Box[]): Boxes => ({
   ...AFTER,
   [selector]: boxes,
@@ -180,6 +198,21 @@ const WRONG_PLACES: [string, Boxes, string][] = [
     moved('.wz-symptom-status', [box(1029, 42)]),
     '.wz-symptom-status',
   ],
+  [
+    'a later section moved sideways inside an html frame',
+    moved('#wz-work', [{ ...box(1900, 1200), x: 8 }]),
+    '#wz-work',
+  ],
+  [
+    'the card under the tray got narrower',
+    moved('.wz-unsure', [{ ...box(1531, 230), w: 380 }]),
+    '.wz-unsure',
+  ],
+  [
+    'the sheet moved down beside the tiles',
+    moved('#wz-panel', [sheetAt(500, 730)]),
+    '#wz-panel',
+  ],
 ]
 
 describe("G19's slips step", () => {
@@ -204,6 +237,29 @@ describe("G19's slips step", () => {
     await expect(
       run({ presses: withPress(0, { after }) }).result,
     ).rejects.toThrow(`${AFTER_PRESS}${selector} changed place or size`)
+  })
+
+  const stacked = (after: Boxes) =>
+    REAL.map((press, at) => {
+      const chooses = at % 2 === 0
+      return {
+        ...press,
+        before: chooses ? STACKED_BEFORE : after,
+        after,
+      }
+    })
+
+  it('lets the stacked sheet follow the status line', async () => {
+    await expect(
+      run({ presses: stacked(STACKED_AFTER) }).result,
+    ).resolves.toHaveLength(4)
+  })
+
+  it('throws when the stacked sheet moves by more than the status line', async () => {
+    const after = { ...STACKED_AFTER, '#wz-panel': [sheetAt(0, 1500)] }
+    await expect(run({ presses: stacked(after) }).result).rejects.toThrow(
+      `${AFTER_PRESS}#wz-panel changed place or size`,
+    )
   })
 
   it('throws when a measured part is gone from the page', async () => {
