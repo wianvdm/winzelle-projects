@@ -1,8 +1,9 @@
 // The verdict counts movers and never names them, so this step proves that the
 // right thing moved and that it shows. A press that chooses a slip lands the
 // new drawing; the press that drops it moves nothing. The words around them may
-// reflow at once, which the sampler reports as the page or the tray moving, so
-// what those movers can hide is measured before and after.
+// reflow at once, which the sampler reports as the page or the tray moving, or
+// as the sheet's head column widening, so what those movers can hide is
+// measured before and after.
 const SLIP = '.wz-symptom-slip[data-symptom="water"]'
 const PRESS_SLIP = { press: SLIP }
 const SAMPLE = { ms: 800 }
@@ -47,16 +48,34 @@ const PARTS = [
 const STATUS = '.wz-symptom-status'
 const STILL_PX = 0.5
 
+// The sheet's head column holds the trade's words and, on a computer, the
+// WhatsApp action with its helper note.
+const COMPUTER_SIZES = [1280, 1440]
+const COLUMN = '.wz-panel-head > div'
+// The column is a bare div, so only the whole tail of a mover's path names it.
+const COLUMN_PATH = / > div\.wz-panel-head(:nth-of-type\(\d+\))? > div$/
+const EXAMPLE = '.wz-panel-example'
+const NAME = '.wz-panel-name'
+const LINE = '.wz-panel-line'
+const WHATSAPP = '#wz-panel-wa'
+const NOTE = '.wz-panel-ask-note'
+const ON_EVERY_SIZE = [COLUMN, NAME, LINE, WHATSAPP]
+const UNWIDENED = { x: 0, y: 0, h: 0 }
+
 const MEASURED = [
   ...PARTS.map((part) => part.selector),
   ...Object.values(REFLOWING),
+  ...ON_EVERY_SIZE,
+  EXAMPLE,
+  NOTE,
 ]
 const MEASURED_LIST = MEASURED.map((selector) => `'${selector}'`).join()
 const BOXES = `(() => Object.fromEntries([${MEASURED_LIST}].map(
   (selector) => [selector, [...document.querySelectorAll(selector)].map((element) => {
     const { left, top, width, height } = element.getBoundingClientRect()
     const shown = window.__probe.shared.isShown(element)
-    return { x: left + scrollX, y: top + scrollY, w: width, h: height, shown }
+    const text = element.matches('${NOTE}') ? element.textContent : null
+    return { x: left + scrollX, y: top + scrollY, w: width, h: height, shown, text }
   })],
 )))()`
 const CHOICE = `(() => ({
@@ -68,14 +87,49 @@ const AT_LOAD = { pressed: 'false', shown: 'paving' }
 const CHOSEN = { pressed: 'true', shown: 'damp' }
 const DROPPED = { pressed: 'false', shown: 'damp' }
 
-const CHOOSE = { when: 'after the press', choice: CHOSEN, lands: true }
-const DROP = { when: 'after the second press', choice: DROPPED, lands: false }
+// What a press does to the head. `examples` counts the example line before and
+// after, which shows only while nothing is picked. `holds` is what may not
+// change on a computer: choosing changes the trade, so the words under the
+// example line move up and may wrap anew; dropping moves nothing.
+const CHOOSING = {
+  examples: [1, 0],
+  holds: {
+    [COLUMN]: { x: 0, y: 0 },
+    [NAME]: { x: 0 },
+    [LINE]: { x: 0 },
+    [WHATSAPP]: { x: 0, w: 0, h: 0 },
+  },
+}
+const DROPPING = {
+  examples: [0, 0],
+  holds: {
+    [COLUMN]: UNWIDENED,
+    [NAME]: UNWIDENED,
+    [LINE]: UNWIDENED,
+    [WHATSAPP]: { x: 0, y: 0, w: 0, h: 0 },
+  },
+}
+
+const CHOOSE = {
+  ...CHOOSING,
+  when: 'after the press',
+  choice: CHOSEN,
+  lands: true,
+}
+const DROP = {
+  ...DROPPING,
+  when: 'after the second press',
+  choice: DROPPED,
+  lands: false,
+}
 const REDUCED_CHOOSE = {
+  ...CHOOSING,
   when: 'after the press under reduced motion',
   choice: CHOSEN,
   lands: false,
 }
 const REDUCED_DROP = {
+  ...DROPPING,
   when: 'after the second press under reduced motion',
   choice: DROPPED,
   lands: false,
@@ -179,24 +233,28 @@ const heightOf = (boxes, selector) => boxes[selector][0].h
 
 const isReflow = (mover) => nameOf(mover.selector) in REFLOWING
 
-function mayChange(mover, lands) {
-  if (isReflow(mover)) return ['box']
+const isColumn = (mover) => COLUMN_PATH.test(mover.selector)
+
+function mayChange(mover, { lands, widens }) {
+  if (isReflow(mover) || (widens && isColumn(mover))) return ['box']
   return lands && nameOf(mover.selector) === LANDING ? LANDING_MAY : []
 }
 
-function moverProblems(sample, lands) {
+function moverProblems(sample, allowed) {
   const strays = sample.frames
     .flatMap((frame) => frame.movers)
     .flatMap((mover) =>
       mover.changed
-        .filter((property) => !mayChange(mover, lands).includes(property))
+        .filter((property) => !mayChange(mover, allowed).includes(property))
         .map((property) => `${mover.selector} moved its ${property}`),
     )
   return [...new Set(strays)]
 }
 
 function reflowProblems(sample, { before, after }) {
-  const frames = sample.frames.filter((frame) => frame.movers.some(isReflow))
+  const frames = sample.frames.filter((frame) =>
+    frame.movers.some((mover) => isReflow(mover) || isColumn(mover)),
+  )
   const problems = frames
     .flatMap((frame) => frame.movers)
     .filter(isReflow)
@@ -257,6 +315,48 @@ function placeProblems({ before, after }) {
   })
 }
 
+// The column is as wide as its longest line, so it may widen or narrow when the
+// helper note says something else.
+function isReworded({ before, after }) {
+  const measured = [NOTE, COLUMN].every(
+    (selector) =>
+      isOneShownBox(before[selector]) && isOneShownBox(after[selector]),
+  )
+  if (!measured) return false
+  return (
+    before[NOTE][0].text !== after[NOTE][0].text &&
+    isAt(after[COLUMN][0], before[COLUMN][0], UNWIDENED)
+  )
+}
+
+const hasExamples = (boxes, count) =>
+  count ? isOneShownBox(boxes) : boxes.length === 0
+
+function headProblems(boxes, press, isComputer) {
+  const { before, after } = boxes
+  const shownAlways = isComputer ? [...ON_EVERY_SIZE, NOTE] : ON_EVERY_SIZE
+  const problems = shownAlways
+    .filter(
+      (selector) =>
+        !isOneShownBox(before[selector]) || !isOneShownBox(after[selector]),
+    )
+    .map((selector) => `${selector} is not one shown box`)
+  const [atFirst, atLast] = press.examples
+  if (
+    !hasExamples(before[EXAMPLE], atFirst) ||
+    !hasExamples(after[EXAMPLE], atLast)
+  )
+    problems.push(`${EXAMPLE} is not shown only while nothing is picked`)
+  // On one column the head moves with the sheet, which PARTS follows.
+  if (problems.length || !isComputer) return problems
+  return Object.entries(press.holds)
+    .filter(
+      ([selector, held]) =>
+        !isAt(after[selector][0], before[selector][0], held),
+    )
+    .map(([selector]) => `${selector} changed place or size`)
+}
+
 async function pressSlip(page, context, press) {
   await hoverSlip(page)
   const before = await page.evaluate(BOXES)
@@ -266,10 +366,13 @@ async function pressSlip(page, context, press) {
   const record = await page.evaluate(READ_RECORD)
   const boxes = { before, after: await page.evaluate(BOXES) }
   await expectChoice(page, press.choice, press.when)
+  const isComputer = COMPUTER_SIZES.includes(context.size)
+  const widens = isComputer && isReworded(boxes)
   const problems = [
-    ...moverProblems(sample, press.lands),
+    ...moverProblems(sample, { lands: press.lands, widens }),
     ...reflowProblems(sample, boxes),
     ...placeProblems(boxes),
+    ...headProblems(boxes, press, isComputer),
   ]
   if (problems.length)
     throw new Error(`G19 ${press.when}: ${problems.join('; ')}`)

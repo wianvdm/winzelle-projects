@@ -385,6 +385,8 @@ gate, so they are checked in the run outcome rather than under a gate id.
   runs in the map states, the G6 run in `long-suburb`, the G6 and G10 runs in
   `site-note-open`, and the G16, G17, G19, G20, G21, G22, G23, G24 and G25
   steps.
+  G19's slips step lets the sheet's head column change width alone, on a
+  computer, when the helper note changes its words.
   G19's map step presses Central from load: only the map may move, apart from one
   frame of the print's strip and status and of the page under the frame; the dot
   flies, or jumps under reduced motion, to the same place; the photo note ends
