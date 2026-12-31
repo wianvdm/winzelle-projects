@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 
-import { getTrade, pageNavLinks } from '../content/next/index.ts'
+import { pageNavLinks } from '../content/next/index.ts'
 import { PickStateProvider, usePickState } from './pick-state.tsx'
 import { ContactCard } from './sections/ContactCard.tsx'
 import { Footer } from './sections/Footer.tsx'
@@ -10,7 +10,7 @@ import { OurWork } from './sections/OurWork.tsx'
 import { StickyBar, STICKY_CLEARANCE_PX } from './sections/StickyBar.tsx'
 import { Story } from './sections/Story.tsx'
 import { TradeBoard } from './sections/TradeBoard.tsx'
-import { buildWhatsAppLink, defaultMessage, tradeMessage } from './whatsapp.ts'
+import { buildWhatsAppLink, messageFor } from './whatsapp.ts'
 import './sections/sections.css'
 
 const SECTION_IDS = pageNavLinks.map((link) => link.href.slice(1))
@@ -49,13 +49,9 @@ function useCurrentSectionId(): string | null {
   return currentSectionId
 }
 
-/** General WhatsApp link: names the picked trade once a tile is picked. */
+/** General WhatsApp link: names the symptom or trade once one is chosen. */
 function useGeneralWhatsAppHref(): string {
-  const { pickedTradeId } = usePickState()
-  const message = pickedTradeId
-    ? tradeMessage(getTrade(pickedTradeId))
-    : defaultMessage()
-  return buildWhatsAppLink(message)
+  return buildWhatsAppLink(messageFor('general', usePickState()))
 }
 
 /** The one noise filter every paper grain on the page points at. */
