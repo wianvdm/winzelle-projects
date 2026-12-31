@@ -218,13 +218,15 @@ Two-column board (`372px minmax(0, 1fr)` on desktop; single column below `1100px
 
 ### S5. Our story
 
-White sheet (`760px` max on desktop) with heading `Our story`, `Today` ("With the start of 2025, new opportunities emerged as we were blessed with maintenance and construction jobs. We learn more with every job, and thanks to the good friends we make along the way, this is opening doors we would never have thought of."), `Before the building work` ("It was with great sadness that we had to say goodbye to Winzelle Dried Fruits at the end of December 2024. Hard times in the business and at home meant we could not carry on down that road." / "Thank you to every friend, colleague, family member and stranger who helped us along the way."), and `WhatsApp us`.
+White sheet (`760px` max on desktop) with heading `Our story`, `Today` ("With the start of 2025, new opportunities emerged as we were blessed with maintenance and construction jobs. We learn more with every job, and thanks to the good friends we make along the way, this is opening doors we would never have thought of."), `Before the building work` ("It was with great sadness that we had to say goodbye to Winzelle Dried Fruits at the end of December 2024. Hard times in the business and at home meant we could not carry on down that road." / "Thank you to every friend, colleague, family member and stranger who helped us along the way."), and `WhatsApp us`. The sheet takes a `16px` pin.
 
-Overlapping right-hand pinned sign-off card (`aside.wz-signoff`, `aria-label="Sign-off"`):
+Sign-off (`aside.wz-signoff`, `aria-label="Sign-off"`): a white ruled note with a `16px` pin and a mist hairline, holding the quote on faint ruled lines, a short hand-drawn ink rule and the signature. It overlaps the sheet's right-hand side, rotated `1.4deg`; below `1100px` it lies over the sheet's lower edge, inset and level. The quote:
 
 > Like Joshua crossing the Jordan, we are also faced with uncertainties but the Lord promised us that He will be with us all the way — we need to be “strong and courageous” (Josh 1:9) and He will never forsake us.
 
 Signed: `The Winzelle family`
+
+A pale motto slip (`lang="af"`) is tucked under the note's lower edge, rotated `2.5deg` at every width: `Wees sterk en vasberade.` over `Jos 1:9`. It starts `120px` in from the note's left edge, or `20px` when the window is under `1100px`.
 
 ### S6. Contact
 
