@@ -173,11 +173,23 @@ function swipe(from: Point, to: Point) {
   pointer('pointerup', print, to)
 }
 
-/** A press and a click where they started. */
-function tap(target: Element) {
-  pointer('pointerdown', target, { x: 0 })
-  pointer('pointerup', target, { x: 0 })
+/** A mouse press and its click, where they started. */
+function click(target: Element) {
+  pointer('pointerdown', target, { x: 0, pointerType: 'mouse' })
+  pointer('pointerup', target, { x: 0, pointerType: 'mouse' })
   fireEvent.click(target)
+}
+
+/**
+ * A finger or a pen down and up again on the screen, with no click. False
+ * when the touchend was cancelled.
+ */
+function tap(target: Element, from: Point, to: Point = from): boolean {
+  pointer('pointerdown', target, from)
+  pointer('pointerup', target, to)
+  return fireEvent.touchEnd(target, {
+    changedTouches: [{ clientX: to.x, clientY: to.y ?? 0 }],
+  })
 }
 
 describe('Our work board', () => {
@@ -416,28 +428,71 @@ describe('Lightbox', () => {
     expect(lightboxCaption()).toBe(photoCaption(workPhotos[0]))
   })
 
-  it('closes from the wash on the first tap after a touch swipe', () => {
-    openFirstPrint()
-    swipe({ x: 300 }, { x: 200 })
-    expect(lightboxCount()).toBe(`2 of ${TOTAL_PRINTS}`)
+  it.each(['touch', 'pen'])(
+    'closes on a %s tap of the wash without a click, also after a swipe',
+    (pointerType) => {
+      renderPage()
+      const opener = openerFor(board(), photoCaption(workPhotos[0]))
 
-    tap(dialog())
-    expect(dialog().open).toBe(false)
-  })
+      fireEvent.click(opener)
+      tap(dialog(), { x: 0, pointerType })
+      expect(dialog().open).toBe(false)
 
-  it('waits for the click of a tap on the wash, so none reaches the page', () => {
+      fireEvent.click(opener)
+      swipe({ x: 300, pointerType }, { x: 200, pointerType })
+      expect(lightboxCount()).toBe(`2 of ${TOTAL_PRINTS}`)
+      tap(dialog(), { x: 0, pointerType })
+      expect(dialog().open).toBe(false)
+    },
+  )
+
+  it('does not close a wash tap on pointerup alone', () => {
     openFirstPrint()
 
     pointer('pointerdown', dialog(), { x: 0 })
     pointer('pointerup', dialog(), { x: 0 })
-    const touchEnd = createEvent.touchEnd(dialog())
-    fireEvent(dialog(), touchEnd)
-    expect(touchEnd.defaultPrevented).toBe(false)
     expect(dialog().open).toBe(true)
-
-    fireEvent.click(dialog())
-    expect(dialog().open).toBe(false)
   })
+
+  it('cancels the touchend of a wash tap, so no click reaches the page', () => {
+    openFirstPrint()
+
+    // fireEvent returns false when a handler called preventDefault.
+    expect(tap(lightboxPart('.wz-lb-photo'), { x: 0 })).toBe(true)
+    expect(tap(dialog(), { x: 0 })).toBe(false)
+  })
+
+  it('leaves a touchend it cannot cancel alone after a scroll', () => {
+    openFirstPrint()
+    pointer('pointerdown', dialog(), { x: 0 })
+
+    // Chrome logs an error when a page tries to cancel a scroll's touchend.
+    const touchEnd = createEvent.touchEnd(dialog(), { cancelable: false })
+    const preventDefault = vi.spyOn(touchEnd, 'preventDefault')
+    fireEvent(dialog(), touchEnd)
+    expect(preventDefault).not.toHaveBeenCalled()
+    expect(dialog().open).toBe(true)
+  })
+
+  it('stays open after a sideways touch drag of 40px on the wash', () => {
+    openFirstPrint()
+
+    tap(dialog(), { x: 300 }, { x: 260 })
+    expect(dialog().open).toBe(true)
+  })
+
+  it.each(['mouse', 'pen'])(
+    'closes a %s press on the wash without touch events on its click',
+    (pointerType) => {
+      openFirstPrint()
+
+      pointer('pointerdown', dialog(), { x: 0, pointerType })
+      pointer('pointerup', dialog(), { x: 0, pointerType })
+      expect(dialog().open).toBe(true)
+      fireEvent.click(dialog())
+      expect(dialog().open).toBe(false)
+    },
+  )
 
   it('stays open when a drag from the print ends on the wash', () => {
     openFirstPrint()
@@ -456,12 +511,12 @@ describe('Lightbox', () => {
     const opener = openerFor(board(), photoCaption(workPhotos[2]))
 
     fireEvent.click(opener)
-    tap(dialog())
+    click(dialog())
     expect(dialog().open).toBe(false)
     expect(document.activeElement).toBe(opener)
 
     fireEvent.click(opener)
-    tap(lightboxPart('.wz-lb-print'))
+    click(lightboxPart('.wz-lb-print'))
     expect(dialog().open).toBe(true)
     fireEvent.click(lightboxButton('Close'))
     expect(dialog().open).toBe(false)

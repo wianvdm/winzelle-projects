@@ -9,6 +9,7 @@ import {
   type PointerEvent,
   type ReactNode,
   type RefObject,
+  type TouchEvent,
 } from 'react'
 
 import {
@@ -143,7 +144,7 @@ function LightboxDialog({
   onClosed,
 }: LightboxDialogProps) {
   const { suburb } = usePickState()
-  const pressedOnWash = useRef(true)
+  const washPress = useRef<{ x: number; y: number } | null>(null)
   const paging = !!view && view.photos.length > 1
   const swipe = useSwipe((step) => {
     if (paging) onStep(step)
@@ -164,14 +165,29 @@ function LightboxDialog({
   }
 
   const notePress = (event: PointerEvent<HTMLDialogElement>) => {
-    pressedOnWash.current = event.target === event.currentTarget
+    const onWash = event.target === event.currentTarget
+    washPress.current = onWash ? { x: event.clientX, y: event.clientY } : null
+  }
+
+  // Chrome can send no click for a tap that follows a swipe, so a finger, or a
+  // pen on Android, closes on touchend. Cancelling it keeps the tap's click
+  // off the page under the closed dialog. After a scroll it cannot be
+  // cancelled, and trying logs an error.
+  const closeFromTap = (event: TouchEvent<HTMLDialogElement>) => {
+    const from = washPress.current
+    if (!from || event.target !== event.currentTarget) return
+    if (!event.cancelable) return
+    event.preventDefault()
+    const lift = event.changedTouches[0]
+    const moved = Math.hypot(lift.clientX - from.x, lift.clientY - from.y)
+    if (moved < SWIPE_MIN_PX) close()
   }
 
   // A text selection dragged off the print ends on the wash and sends its
   // click to the dialog, so the press has to have started there too.
   const closeFromWash = (event: MouseEvent<HTMLDialogElement>) => {
     if (event.target !== event.currentTarget) return
-    if (pressedOnWash.current) close()
+    if (washPress.current) close()
   }
 
   const photo = view ? view.photos[view.index] : null
@@ -186,6 +202,7 @@ function LightboxDialog({
       aria-label="Photo"
       onKeyDown={pageWithArrows}
       onPointerDown={notePress}
+      onTouchEnd={closeFromTap}
       onClick={closeFromWash}
       onClose={onClosed}
     >
