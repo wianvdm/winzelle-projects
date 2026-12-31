@@ -60,7 +60,32 @@
     }
   }
 
-  // A fixed or sticky element keeps its place in the window, not on the page.
+  // Runs `measure` with every sticky element where the page's flow puts it: a
+  // stuck one keeps its place in the window, which says nothing about whether
+  // the note pushed it. No frame is drawn in between.
+  function inFlow(measure) {
+    const sticky = [...document.querySelectorAll('*')].filter(
+      (element) => getComputedStyle(element).position === 'sticky',
+    )
+    const inline = sticky.map((element) => element.getAttribute('style'))
+    try {
+      for (const element of sticky) {
+        element.style.setProperty('position', 'relative', 'important')
+        element.style.setProperty('inset', 'auto', 'important')
+      }
+      return measure()
+    } finally {
+      sticky.forEach((element, index) => restoreStyle(element, inline[index]))
+    }
+  }
+
+  // Through the CSSOM, because the page's policy refuses a written attribute.
+  function restoreStyle(element, style) {
+    if (style === null) element.removeAttribute('style')
+    else element.style.cssText = style
+  }
+
+  // A fixed element keeps its place in the window, not on the page.
   function outsideBoxes() {
     const note = one(NOTE)
     const noteBox = boxOf(note)
@@ -91,14 +116,14 @@
   }
 
   function rememberBoxes() {
-    boxesBefore = outsideBoxes()
+    boxesBefore = inFlow(outsideBoxes)
     return { ...read(), box: boxOf(one(NOTE)) }
   }
 
   // Boxes of one place that changed alike are one group, still ones included,
   // so the counts show what was compared.
   function compareBoxes() {
-    const after = outsideBoxes()
+    const after = inFlow(outsideBoxes)
     const groups = new Map()
     const vanished = []
     for (const [element, { box, place }] of boxesBefore) {

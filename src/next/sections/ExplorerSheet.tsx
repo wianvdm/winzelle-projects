@@ -6,7 +6,6 @@ import {
   getWorkPhoto,
   panelPhotoIdByTrade,
   whatNeedsDoing,
-  whatsappLabels,
   type Trade,
   type TradeId,
   type TradePart,
@@ -14,14 +13,13 @@ import {
 import { siteNotes } from '../../content/next/site-notes.ts'
 import { drawingsByTrade } from '../drawings/index.ts'
 import { usePickState } from '../pick-state.tsx'
-import { buildWhatsAppLink, messageFor } from '../whatsapp.ts'
+import { ExplorerTail, PanelHeadAsk } from './ExplorerTail.tsx'
 import { PhotoPrint } from './Lightbox.tsx'
 import { SiteNote } from './SiteNote.tsx'
 import { STICKY_CLEARANCE_PX } from './StickyBar.tsx'
 import { TracingFilm } from './TracingFilm.tsx'
 
 export const PANEL_ID = 'wz-panel'
-const PANEL_WHATSAPP_ID = 'wz-panel-wa'
 const PANEL_NAME_ID = 'wz-panel-name'
 /** Room left over the drawing when the site note brings it into view. */
 const DRAWING_CLEARANCE_PX = 12
@@ -248,22 +246,7 @@ export function ExplorerSheet() {
             </h3>
             <p className="wz-panel-line">{trade.line}</p>
           </div>
-          <div className="wz-panel-ask">
-            <a
-              className="wz-whatsapp"
-              id={PANEL_WHATSAPP_ID}
-              href={buildWhatsAppLink(messageFor('panel', pickState))}
-              target="_blank"
-              rel="noopener"
-            >
-              {whatsappLabels.general}
-            </a>
-            <p className="wz-panel-ask-note wz-voice">
-              {whatNeedsDoing.whatsappHelperBefore}
-              {trade.noun}
-              {whatNeedsDoing.whatsappHelperAfter}
-            </p>
-          </div>
+          <PanelHeadAsk />
         </div>
       </div>
 
@@ -281,46 +264,48 @@ export function ExplorerSheet() {
         />
       </div>
 
-      <ol className="wz-key" aria-label={KEY_LABEL}>
-        {trade.drawing.parts.map((part) => (
-          <KeyButton
-            key={part.key}
-            part={part}
-            held={held === part.key}
-            anyHeld={held !== null}
-            hot={hot === part.key}
+      <ExplorerTail>
+        <ol className="wz-key" aria-label={KEY_LABEL}>
+          {trade.drawing.parts.map((part) => (
+            <KeyButton
+              key={part.key}
+              part={part}
+              held={held === part.key}
+              anyHeld={held !== null}
+              hot={hot === part.key}
+              onHot={setHot}
+              onPress={pressKey}
+              onRelease={release}
+            />
+          ))}
+        </ol>
+
+        <div
+          className={
+            siteNotes[trade.id]
+              ? 'wz-panel-foot wz-foot-with-note'
+              : 'wz-panel-foot'
+          }
+        >
+          <div>
+            <h4 className="wz-involves-label">
+              {whatNeedsDoing.involvesHeading}
+            </h4>
+            <p className="wz-involves">{trade.involves}</p>
+          </div>
+          <div className="wz-panel-media" data-wz-set="panel">
+            <PanelMedia trade={trade} />
+          </div>
+          <SiteNote
+            tradeId={trade.id}
+            held={held}
+            hot={hot}
             onHot={setHot}
-            onPress={pressKey}
+            onPress={pressNotePart}
             onRelease={release}
           />
-        ))}
-      </ol>
-
-      <div
-        className={
-          siteNotes[trade.id]
-            ? 'wz-panel-foot wz-foot-with-note'
-            : 'wz-panel-foot'
-        }
-      >
-        <div>
-          <h4 className="wz-involves-label">
-            {whatNeedsDoing.involvesHeading}
-          </h4>
-          <p className="wz-involves">{trade.involves}</p>
         </div>
-        <div className="wz-panel-media" data-wz-set="panel">
-          <PanelMedia trade={trade} />
-        </div>
-        <SiteNote
-          tradeId={trade.id}
-          held={held}
-          hot={hot}
-          onHot={setHot}
-          onPress={pressNotePart}
-          onRelease={release}
-        />
-      </div>
+      </ExplorerTail>
     </div>
   )
 }

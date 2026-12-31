@@ -6,9 +6,9 @@
 // openTradeId is the trade on the explorer sheet: the picked one, or Paving
 // while nothing is picked. Its tile shows as lifted onto the sheet either way.
 // workTradeId is the trade the Our work board was last pointed at, by a
-// tile pick, a slip or a luggage tag; null shows all our work. A pick always
-// resets it, so picking a tile again after using the tags filters the board
-// again.
+// tile pick, a slip, a luggage tag or the sheet's photo tag; null shows all
+// our work. A pick always resets it, so picking a tile again after using the
+// tags filters the board again.
 // symptomId is the chosen slip, whose wording outranks the trade's. suburb is
 // the text as typed; the message builder trims it.
 

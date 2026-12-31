@@ -37,7 +37,14 @@ const LANDS = sampleOf([PAGE], [landing], [landing])
 const INSTANT = sampleOf([PAGE])
 const STILL = sampleOf()
 
-type Box = { x: number; y: number; w: number; h: number; shown: boolean }
+type Box = {
+  x: number
+  y: number
+  w: number
+  h: number
+  shown: boolean
+  text?: string
+}
 type Boxes = Record<string, Box[]>
 
 const box = (y: number, h: number): Box => ({
@@ -55,8 +62,44 @@ const sheetAt = (x: number, y: number): Box => ({
   shown: true,
 })
 
+const COLUMN = '.wz-panel-head > div'
+const EXAMPLE = '.wz-panel-example'
+const NAME = '.wz-panel-name'
+const LINE = '.wz-panel-line'
+const WHATSAPP = '#wz-panel-wa'
+const NOTE = '.wz-panel-ask-note'
+
+const at = (x: number, y: number, w: number, h: number): Box => ({
+  x,
+  y,
+  w,
+  h,
+  shown: true,
+})
+const note = (text: string): Box => ({ ...at(520, 912, 380, 20), text })
+
+// The sheet's head on a computer, before the choosing press and after it: the
+// example line goes and the column loses its height.
+const HEAD_BEFORE: Boxes = {
+  [COLUMN]: [at(520, 750, 380, 182)],
+  [EXAMPLE]: [at(520, 750, 380, 22)],
+  [NAME]: [at(520, 774, 380, 34)],
+  [LINE]: [at(520, 812, 380, 24)],
+  [WHATSAPP]: [at(520, 850, 220, 52)],
+  [NOTE]: [note('about paving.')],
+}
+const HEAD_AFTER: Boxes = {
+  [COLUMN]: [at(520, 750, 420, 160)],
+  [EXAMPLE]: [],
+  [NAME]: [at(520, 752, 420, 34)],
+  [LINE]: [at(520, 790, 420, 24)],
+  [WHATSAPP]: [at(520, 828, 220, 52)],
+  [NOTE]: [note('about \u201cWater\u201d.')],
+}
+
 // The tray before a press and after one that shortens the status line by 21px.
 const BEFORE: Boxes = {
+  ...HEAD_BEFORE,
   '.wz-opening': [box(0, 700)],
   '.wz-docket': [box(620, 180)],
   '#wz-what-title': [box(730, 30)],
@@ -79,6 +122,7 @@ const BEFORE: Boxes = {
 }
 const AFTER: Boxes = {
   ...BEFORE,
+  ...HEAD_AFTER,
   '.wz-symptom-status': [box(1023, 42)],
   '.wz-tiles-lead': [box(1081, 20)],
   '.wz-tile': [box(1115, 90), box(1217, 90)],
@@ -183,6 +227,7 @@ interface Run {
   reduced?: Press
   reducedDrop?: Press
   atLoad?: { pressed: string; shown: string }
+  size?: number
 }
 
 function run({
@@ -191,6 +236,7 @@ function run({
   reduced = REDUCED,
   reducedDrop = DROP,
   atLoad = AT_LOAD,
+  size = 1280,
 }: Run = {}) {
   const presses = [...attempts, drop, reduced, reducedDrop]
   const boxes = presses.flatMap((press) => [press.before, press.after])
@@ -219,6 +265,7 @@ function run({
       pressPoint: async () => ({ x: 10, y: 10 }),
     },
     {
+      size,
       sampleMotion: async () => samples.shift() ?? still(STILL),
       reach: async (options) => reaches.push(options),
     },
@@ -441,7 +488,14 @@ describe("G19's slips step", () => {
 
   it.each([
     ['only the page moved', MISSED],
-    ['nothing moved', { ...MISSED, sample: still(STILL), before: AFTER }],
+    [
+      'nothing moved',
+      {
+        ...MISSED,
+        sample: still(STILL),
+        before: { ...AFTER, [EXAMPLE]: BEFORE[EXAMPLE]! },
+      },
+    ],
   ])('throws on the third miss when %s', async (_case, missed) => {
     const { result, reaches } = run({ attempts: [missed, missed, missed] })
     await expect(result).rejects.toThrow(NOT_SEEN)
@@ -454,6 +508,7 @@ describe("G19's slips step", () => {
   })
 
   const stacked = (after: Boxes) => ({
+    size: 390,
     attempts: [{ ...CHOOSE, before: STACKED_BEFORE, after }],
     drop: { ...DROP, before: after, after },
     reduced: { ...REDUCED, before: STACKED_BEFORE, after },
@@ -559,5 +614,174 @@ describe("G19's slips step", () => {
     ],
   ])('throws when %s', async (_case, options, message) => {
     await expect(run(options).result).rejects.toThrow(message)
+  })
+})
+
+describe("G19's slips step on the sheet's head", () => {
+  const HEAD = '#wz-panel > div.wz-panel-head:nth-of-type(1) > div'
+  const widened = sampleOf([resized(HEAD)])
+
+  // The dropping press puts the first words back and the column narrows.
+  const DROPPED_HEAD: Boxes = {
+    ...AFTER,
+    [COLUMN]: [at(520, 750, 380, 160)],
+    [NAME]: [at(520, 752, 380, 34)],
+    [LINE]: [at(520, 790, 380, 24)],
+    [NOTE]: [note('about damp.')],
+  }
+  const narrows = (after = DROPPED_HEAD, sample = widened): Press => ({
+    ...DROP,
+    sample: still(sample),
+    after,
+  })
+  const movedBox = `${AFTER_DROP}${movedIts(HEAD, 'box')}`
+
+  it('lets the column change width in one frame when the note changes its words', async () => {
+    await expect(run({ drop: narrows() }).result).resolves.toHaveLength(4)
+  })
+
+  it.each<[string, Run, string]>([
+    [
+      'the note keeps its words',
+      { drop: narrows({ ...DROPPED_HEAD, [NOTE]: AFTER[NOTE]! }) },
+      movedBox,
+    ],
+    ['the page is one column', { drop: narrows(), size: 390 }, movedBox],
+    [
+      'the column changes another property',
+      { drop: narrows(DROPPED_HEAD, sampleOf([slid(HEAD)])) },
+      `${AFTER_DROP}${movedIts(HEAD, 'transform')}`,
+    ],
+    [
+      'the column changes in two frames',
+      {
+        drop: narrows(DROPPED_HEAD, sampleOf([resized(HEAD)], [resized(HEAD)])),
+      },
+      `${AFTER_DROP}the layout changed in 2 frames, not one`,
+    ],
+    [
+      'a mover only ends like the column',
+      {
+        drop: narrows(
+          DROPPED_HEAD,
+          sampleOf([resized('#wz-panel > div.wz-panel-foot > div')]),
+        ),
+      },
+      `${AFTER_DROP}${movedIts('#wz-panel > div.wz-panel-foot > div', 'box')}`,
+    ],
+  ])('throws when %s', async (_case, options, message) => {
+    await expect(run(options).result).rejects.toThrow(new Error(message))
+  })
+
+  it('throws when the column changes height on the choosing press', async () => {
+    const attempts = [{ ...CHOOSE, sample: still(widened) }]
+    await expect(run({ attempts }).result).rejects.toThrow(
+      `${AFTER_PRESS}${movedIts(HEAD, 'box')}`,
+    )
+  })
+
+  const shifted = (boxes: Boxes, selector: string, side: Partial<Box>) => ({
+    ...boxes,
+    [selector]: [{ ...boxes[selector]![0]!, ...side }],
+  })
+
+  it.each<[string, Partial<Box>]>([
+    [COLUMN, { x: 530 }],
+    [COLUMN, { y: 756 }],
+    [COLUMN, { h: 180 }],
+    [NAME, { x: 530 }],
+    [NAME, { y: 756 }],
+    [NAME, { h: 68 }],
+    [LINE, { x: 530 }],
+    [LINE, { y: 796 }],
+    [LINE, { h: 48 }],
+    [WHATSAPP, { x: 530 }],
+    [WHATSAPP, { y: 834 }],
+    [WHATSAPP, { w: 240 }],
+    [WHATSAPP, { h: 60 }],
+  ])('throws when %s changes on the dropping press: %o', async (part, side) => {
+    const drop = narrows(shifted(DROPPED_HEAD, part, side))
+    await expect(run({ drop }).result).rejects.toThrow(
+      `${part} changed place or size`,
+    )
+  })
+
+  it.each<[string, Partial<Box>]>([
+    [COLUMN, { x: 530 }],
+    [COLUMN, { y: 756 }],
+    [NAME, { x: 530 }],
+    [LINE, { x: 530 }],
+    [WHATSAPP, { x: 530 }],
+    [WHATSAPP, { w: 240 }],
+    [WHATSAPP, { h: 60 }],
+  ])('throws when %s changes on the choosing press: %o', async (part, side) => {
+    const attempts = [{ ...CHOOSE, after: shifted(AFTER, part, side) }]
+    await expect(run({ attempts }).result).rejects.toThrow(
+      `${AFTER_PRESS}${part} changed place or size`,
+    )
+  })
+
+  const everywhere = (selector: string, boxes: Box[]) => ({
+    attempts: [
+      {
+        ...CHOOSE,
+        before: { ...BEFORE, [selector]: boxes },
+        after: { ...AFTER, [selector]: boxes },
+      },
+    ],
+  })
+  const broken = (box: Box): [string, Box[]][] => [
+    ['missing', []],
+    ['hidden', [{ ...box, shown: false }]],
+    ['doubled', [box, box]],
+  ]
+
+  it.each(
+    [COLUMN, NAME, LINE, WHATSAPP, NOTE].flatMap((part) =>
+      broken(BEFORE[part]![0]!).map(([how, boxes]) => [part, how, boxes]),
+    ) as [string, string, Box[]][],
+  )('throws when %s is %s', async (part, _how, boxes) => {
+    await expect(run(everywhere(part, boxes)).result).rejects.toThrow(
+      `${part} is not one shown box`,
+    )
+  })
+
+  const EXAMPLE_PROBLEM = `${EXAMPLE} is not shown only while nothing is picked`
+  const line = BEFORE[EXAMPLE]![0]!
+
+  it.each<[string, Run]>([
+    [
+      'the example line is missing before the choice',
+      { attempts: [{ ...CHOOSE, before: { ...BEFORE, [EXAMPLE]: [] } }] },
+    ],
+    [
+      'the example line is hidden before the choice',
+      {
+        attempts: [
+          {
+            ...CHOOSE,
+            before: { ...BEFORE, [EXAMPLE]: [{ ...line, shown: false }] },
+          },
+        ],
+      },
+    ],
+    [
+      'the example line is doubled before the choice',
+      {
+        attempts: [
+          { ...CHOOSE, before: { ...BEFORE, [EXAMPLE]: [line, line] } },
+        ],
+      },
+    ],
+    [
+      'the example line stays after the choice',
+      { attempts: [{ ...CHOOSE, after: { ...AFTER, [EXAMPLE]: [line] } }] },
+    ],
+    [
+      'the example line is there around the dropping press',
+      { drop: { ...DROP, before: BEFORE, after: BEFORE } },
+    ],
+  ])('throws when %s', async (_case, options) => {
+    await expect(run(options).result).rejects.toThrow(EXAMPLE_PROBLEM)
   })
 })

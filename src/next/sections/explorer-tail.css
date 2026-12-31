@@ -1,0 +1,58 @@
+/* The explorer sheet's tail (spec S3). The previews and the shortcut tags are
+   rendered below 1100px only. */
+
+/* No box on a computer: the key and foot lay out on the sheet itself. */
+@media (min-width: 1100px) {
+  .wz-tail {
+    display: contents;
+  }
+}
+
+/* The WhatsApp message, as the link will send it. */
+.wz-message-preview {
+  margin: 10px 0 0;
+  color: var(--color-wz-river);
+  font: 400 var(--text-wz-1) / 1.4 var(--font-wz-serif);
+  overflow-wrap: anywhere;
+}
+
+/* The rail takes no press in the gap between its tags. */
+.wz-rail-tags {
+  position: sticky;
+  z-index: 6;
+  bottom: 10px;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 14px 0 0;
+  pointer-events: none;
+}
+
+/* With focus inside, the ring is the rail's, not the sheet text under it. */
+.wz-rail-tags > *,
+.wz-rail-tags:focus-within {
+  pointer-events: auto;
+}
+
+/* Stepped aside from the sheet's text; a focused tag stays in sight. */
+.wz-rail-tags.wz-away:not(:focus-within) {
+  opacity: 0;
+}
+
+.wz-rail-tags.wz-away:not(:focus-within) > * {
+  pointer-events: none;
+}
+
+/* Two classes each, to outrank the luggage tag's own sizes. */
+.wz-rail-tags .wz-rail-tag {
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 0;
+  min-height: 44px;
+  text-decoration: none;
+}
+
+.wz-rail-tags .wz-tag-text {
+  min-height: 44px;
+  padding: 6px 12px 6px 22px;
+}
