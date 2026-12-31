@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { act, cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -125,5 +127,50 @@ describe('StickyBar', () => {
 
     heroAction.remove()
     vi.unstubAllGlobals()
+  })
+})
+
+/** Values a property takes in the rules whose selector ends with the target. */
+function declared(css: string, target: string, property: string): string[] {
+  const rules = css
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .matchAll(/([^{}]+)\{([^{}]*)\}/g)
+  const declaration = new RegExp(
+    '(?<![\\w-])' + property + ':\\s*([^;]+);',
+    'g',
+  )
+
+  return [...rules]
+    .filter(([, selectors]) =>
+      selectors.split(',').some((selector) => selector.trim().endsWith(target)),
+    )
+    .flatMap(([, , body]) => [...body.matchAll(declaration)])
+    .map(([, value]) => value.trim())
+}
+
+describe('sections.css', () => {
+  const css = readFileSync(
+    resolve(process.cwd(), 'src/next/sections/sections.css'),
+    'utf8',
+  ).replaceAll('\r\n', '\n')
+  const blockClose = '\n}\n'
+  const start = css.indexOf('@media (max-width: 1099px)')
+  const end = css.indexOf(blockClose, start) + blockClose.length
+  const narrow = css.slice(css.indexOf('{', start) + 1, end - blockClose.length)
+  const elsewhere = css.slice(0, start) + css.slice(end)
+
+  it.each(['.wz-nav', '.wz-header-phone'])(
+    'hides %s below 1100px only',
+    (selector) => {
+      expect(declared(narrow, selector, 'display')).toEqual(['none'])
+      expect(declared(elsewhere, selector, 'display')).not.toContain('none')
+    },
+  )
+
+  it('shows and hides the sticky bar at once', () => {
+    expect([
+      ...declared(css, '.wz-sticky', 'transition'),
+      ...declared(css, '.wz-sticky.wz-shown', 'transition'),
+    ]).toEqual(['none'])
   })
 })
