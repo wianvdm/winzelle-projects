@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
 import gate, {
+  INK_LINE_EDGES,
   SIZES,
+  acrossEdge,
   edgeSamples,
   pinDistance,
   type G17Entry,
@@ -32,6 +34,7 @@ function entry(size: number, result: Partial<G17Result> = {}): G17Entry {
       subjects: [{ selector: 'div.sheet' }],
       points: [point()],
       undecided: [],
+      inked: [],
       lighter: { count: 0, positions: [] },
       board: '#b2c5d6',
       ...result,
@@ -218,6 +221,197 @@ describe('G17 Board contrast', () => {
   })
 })
 
+describe('G17 edge judged by its ink line', () => {
+  const docketTop = {
+    id: 2,
+    named: '.wz-docket',
+    selector: 'div.wz-docket',
+    edge: 'top',
+  }
+  const inked = [{ ...docketTop, places: 3 }]
+
+  // The line's reading at device scale 2, the one that judges.
+  const scaledLine = (ratio: number, scale = 2) => ({
+    scale,
+    ratio,
+    colour: '#102e44',
+    outside: '#b2c5d6',
+  })
+
+  // The bar's tag paper inside the edge, the line's readings beside it.
+  const lined = (ratio: number, overrides: Partial<G17Point> = {}) =>
+    point({
+      ...docketTop,
+      place: 0,
+      content: true,
+      ratio: 1.58,
+      inside: '#edf3f7',
+      line: { ratio: 1.5, colour: '#8599a8' },
+      scaledLine: scaledLine(ratio),
+      ...overrides,
+    })
+
+  const unlined = (overrides: Partial<G17Point> = {}) =>
+    lined(1, { line: undefined, scaledLine: undefined, ...overrides })
+
+  // A counted sheet beside the docket, as on the page.
+  const docketAt = (
+    size: number,
+    points: G17Point[],
+    result: Partial<G17Result> = {},
+  ) =>
+    verdict(
+      ...SIZES.map((each) =>
+        each === size
+          ? entry(each, { points: [point(), ...points], inked, ...result })
+          : entry(each),
+      ),
+    )
+
+  it('names one element, edge, size and scale', () => {
+    expect(INK_LINE_EDGES).toEqual([
+      { element: '.wz-docket', edge: 'top', size: 390, scale: 2 },
+    ])
+  })
+
+  it('passes by the line and hides neither number', () => {
+    const result = docketAt(390, [
+      lined(7.1),
+      lined(5.2, { place: 1, ratio: 1.6 }),
+    ])
+    expect(result.status).toBe('pass')
+    expect(result.summary).toContain(
+      'div.wz-docket top judged by its ink line at device scale 2: worst 5.2:1 (#102e44 on #b2c5d6), paper 1.58 to 1.6:1, 2 places read, 1 skipped, at device scale 1 worst 1.5:1',
+    )
+    expect(result.measured[2].inkLines).toEqual([
+      {
+        selector: 'div.wz-docket',
+        edge: 'top',
+        scale: 2,
+        ratioAtScale1: 1.5,
+        ratio: 5.2,
+        line: '#102e44',
+        outside: '#b2c5d6',
+        paper: { low: 1.58, high: 1.6 },
+        read: 2,
+        skipped: 1,
+      },
+    ])
+  })
+
+  it('counts a place read in two windows once', () => {
+    const result = docketAt(390, [lined(7), lined(7)])
+    expect(result.measured[2].inkLines[0]).toMatchObject({
+      read: 1,
+      skipped: 2,
+    })
+  })
+
+  it.each([
+    ['a docket without its ink border', 1.02, 'fail'],
+    ['a pale border', 1.43, 'fail'],
+    ['a line just under the threshold', 1.5999, 'fail'],
+    ['a line at the threshold', 1.6, 'pass'],
+  ])('judges %s by the worst place', (_, ratio, status) => {
+    const result = docketAt(390, [lined(7), lined(ratio, { place: 1 })])
+    expect(result.status).toBe(status)
+  })
+
+  it('says which line failed', () => {
+    const [failure] = docketAt(390, [lined(1.02)]).failures
+    expect(failure).toMatchObject({
+      viewport: 390,
+      selector: 'div.wz-docket',
+      edge: 'top',
+      ratio: 1.02,
+      text: 'top edge ink line 1.02:1 at device scale 2, #102e44 on board #b2c5d6',
+    })
+  })
+
+  it('passes a line that only scale 1 reads faint, and shows that', () => {
+    const faint = lined(7, { line: { ratio: 1.2, colour: '#9baab3' } })
+    const result = docketAt(390, [faint])
+    expect(result.status).toBe('pass')
+    expect(result.summary).toContain('at device scale 1 worst 1.2:1')
+  })
+
+  it.each([
+    ['only its scale 1 reading', { scaledLine: undefined }],
+    ['a reading at another scale', { scaledLine: scaledLine(7, 3) }],
+  ])('cannot pass a line with %s', (_, overrides) => {
+    const result = docketAt(390, [
+      lined(7, { line: { ratio: 7, colour: '#102e44' }, ...overrides }),
+    ])
+    expect(result.status).toBe('unknown')
+    expect(result.summary).toContain(
+      '390: no reading of the ink line on div.wz-docket top',
+    )
+  })
+
+  it('cannot pass with one place without its reading', () => {
+    const result = docketAt(390, [lined(7), unlined({ place: 1 })])
+    expect(result.status).toBe('unknown')
+  })
+
+  it('cannot pass with a place no window decided', () => {
+    const open = { id: 2, selector: 'div.wz-docket', edge: 'top' }
+    const result = docketAt(390, [lined(7)], {
+      undecided: [{ ...open, pinDistance: null }],
+    })
+    expect(result.status).toBe('unknown')
+  })
+
+  it('does not apply at another size', () => {
+    const result = docketAt(1280, [lined(7)])
+    expect(result.status).toBe('unknown')
+    expect(result.summary).toContain(
+      '1280: no counted point on div.wz-docket top',
+    )
+  })
+
+  it('does not cover another element with a blind edge', () => {
+    const other = lined(7, { id: 3, named: undefined, selector: 'div.note' })
+    const result = docketAt(390, [lined(7), other])
+    expect(result.status).toBe('unknown')
+    expect(result.summary).toContain('390: no counted point on div.note top')
+  })
+
+  it('does not cover a second blind edge of the docket', () => {
+    const result = docketAt(390, [lined(7), unlined({ edge: 'left' })])
+    expect(result.status).toBe('unknown')
+    expect(result.summary).toContain(
+      '390: no counted point on div.wz-docket left',
+    )
+  })
+
+  it.each([
+    ['points without a line reading', [unlined()]],
+    ['readings beside a pin only', [lined(7, { pinDistance: 0 })]],
+    ['no point on the board', []],
+  ])('cannot pass with %s', (_, points) => {
+    const result = docketAt(390, points)
+    expect(result.status).toBe('unknown')
+    expect(result.summary).toContain(
+      '390: no reading of the ink line on div.wz-docket top',
+    )
+    expect(result.summary).toContain(
+      'judged by its ink line at device scale 2: no reading',
+    )
+  })
+
+  it('judges the other edges of the docket as a sheet', () => {
+    const left = unlined({ edge: 'left', content: false, ratio: 1.2 })
+    expect(docketAt(390, [lined(7), left]).status).toBe('fail')
+  })
+
+  it('still judges a paper point that counts on the lined edge', () => {
+    const paper = lined(7, { place: 1, content: false, ratio: 1.5 })
+    const result = docketAt(390, [lined(7), paper])
+    expect(result.status).toBe('fail')
+    expect(result.failures[0].text).toContain('paper #edf3f7 on board')
+  })
+})
+
 describe('G17 sample geometry', () => {
   const square = [
     { x: 100, y: 100 },
@@ -267,6 +461,14 @@ describe('G17 sample geometry', () => {
     ]
     const edges = new Set(edgeSamples(sliver).map((sample) => sample.edge))
     expect([...edges]).toEqual(['top', 'bottom'])
+  })
+
+  it('crosses an edge from 1.5px inside to 1.5px outside', () => {
+    const [top] = edgeSamples(square)
+    const across = acrossEdge(top)
+    expect(across).toHaveLength(7)
+    expect(across[0]).toEqual({ x: top.x, y: 101.5 })
+    expect(across.at(-1)).toEqual({ x: top.x, y: 98.5 })
   })
 
   it('measures from the rim of the nearest pin', () => {

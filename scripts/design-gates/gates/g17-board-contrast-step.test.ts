@@ -23,6 +23,12 @@ interface Scene {
   scrollHeight: number
   sheet: Band
   cover?: Band
+  // The selector the sheet answers to.
+  named?: string
+  // Pixels of every capture, in device pixels; unset where none is read.
+  pixel?: (x: number, y: number) => number[]
+  // Device pixels per CSS pixel of those captures.
+  scale?: number
 }
 
 const LEFT = 100
@@ -31,23 +37,50 @@ const RIGHT = 300
 function element(name: string, matches = false) {
   const self = {
     name,
+    childNodes: [],
+    querySelectorAll: () => [],
     contains: (other: unknown) => other === self,
-    matches: () => matches,
+    matches: (() => matches) as (selector: string) => boolean,
     setAttribute: () => {},
     removeAttribute: () => {},
   }
   return self
 }
 
+function luminance({ r, g, b }: Colour) {
+  const [red, green, blue] = [r, g, b].map((level) => {
+    const share = level / 255
+    return share <= 0.04045 ? share / 12.92 : ((share + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+}
+
+function contrast(a: Colour, b: Colour) {
+  const [low, high] = [luminance(a), luminance(b)].sort((x, y) => x - y)
+  return (high + 0.05) / (low + 0.05)
+}
+
+const hex = ({ r, g, b }: Colour) =>
+  `#${[r, g, b].map((level) => level.toString(16).padStart(2, '0')).join('')}`
+
+function imageOf(pixel: NonNullable<Scene['pixel']>, scale: number) {
+  const [width, height] = [WIDTH * scale, HEIGHT * scale]
+  const data = new Uint8ClampedArray(width * height * 4)
+  for (let at = 0; at < width * height; at++)
+    data.set(pixel(at % width, Math.floor(at / width)), at * 4)
+  return { width, height, data }
+}
+
 // The page as the in-page code sees it. Like Chrome, its hit test returns
 // nothing in the window's last pixel row.
-function browser({ sheet, cover }: Scene) {
+function browser({ sheet, cover, named, pixel, scale = 1 }: Scene) {
   const window = { scrollY: 0, __probe: {} as Record<string, unknown> }
   const home = element('home')
   home.contains = () => true
   const main = element('main', true)
   const paper = element('sheet')
   const covering = element('cover')
+  paper.matches = (selector) => selector === named
   const holds = (band: Band | undefined, x: number, y: number) =>
     !!band && x >= LEFT && x < RIGHT && y >= band.top && y < band.bottom
   const elementsFromPoint = (x: number, y: number) => {
@@ -86,11 +119,27 @@ function browser({ sheet, cover }: Scene) {
         b: 255,
         a: css === CLEAR ? 0 : 1,
       }),
+      contrast,
+      hex,
       frame: async () => {},
     },
   }
   runInNewContext(INPAGE, {
     window,
+    atob: (text: string) => text,
+    Blob: class {},
+    createImageBitmap: async () => ({
+      width: WIDTH * scale,
+      height: HEIGHT * scale,
+    }),
+    OffscreenCanvas: class {
+      getContext() {
+        return {
+          drawImage: () => {},
+          getImageData: () => imageOf(pixel!, scale),
+        }
+      }
+    },
     innerWidth: WIDTH,
     innerHeight: HEIGHT,
     SVGElement: class {},
@@ -104,6 +153,7 @@ function browser({ sheet, cover }: Scene) {
     }),
     document: {
       adoptedStyleSheets: [],
+      createRange: () => ({}),
       elementsFromPoint,
       querySelector: () => home,
       querySelectorAll: (selector: string) =>
@@ -113,14 +163,22 @@ function browser({ sheet, cover }: Scene) {
   return { window, functions }
 }
 
+interface Run {
+  // The size the step runs at; the named edge's entry holds at 390 only.
+  size?: number
+  answers?: Record<string, (...args: unknown[]) => unknown>
+  // Called for every command to the browser.
+  send?: (method: string, params: { deviceScaleFactor?: number }) => void
+}
+
 // The real step against that page, with every captured pixel clean.
-function measure(scene: Scene) {
+function measure(scene: Scene, run: Run = {}) {
   const { window, functions } = browser(scene)
   const answers: Record<string, (...args: unknown[]) => unknown> = {
     lazyImagesLoaded: () => null,
     pageSize: () => ({ scrollHeight: scene.scrollHeight }),
     scrollToY: (top) => (window.scrollY = top as number),
-    'g17.scan': () => functions.scan(),
+    'g17.scan': (names) => functions.scan(names),
     'g17.onBoard': (samples) => functions.onBoard(samples),
     'g17.liftBarShadows': () => null,
     'g17.strip': () => null,
@@ -136,16 +194,36 @@ function measure(scene: Scene) {
       lighter: { count: 0, positions: [] },
       board: '#b2c5d6',
     }),
+    'motion.waitForRest': () => ({ rest: true, moving: [] }),
+    'g17.boxes': () => [[0, 0]],
+    'g17.readLines': (_, request) =>
+      (request as { samples: unknown[] }).samples.map(() => ({
+        scale: 2,
+        ratio: 7,
+        colour: '#102e44',
+        outside: '#b2c5d6',
+      })),
+    ...run.answers,
   }
   const page = {
-    send: async () => ({ data: '' }),
+    send: async (method: string, params: unknown) => {
+      run.send?.(method, params as { deviceScaleFactor?: number })
+      return { data: '' }
+    },
     // Values cross to the page and back as JSON, as they do over CDP.
     call: async (name: string, ...args: unknown[]) => {
       const answer = await answers[name](...JSON.parse(JSON.stringify(args)))
       return JSON.parse(JSON.stringify(answer ?? null))
     },
   }
-  return step.run(page, { viewport: { height: HEIGHT } })
+  const viewport = { width: run.size, height: HEIGHT }
+  return step.run(page, { viewport })
+}
+
+interface Colour {
+  r: number
+  g: number
+  b: number
 }
 
 const onEdge = <T extends { edge: string }>(points: T[], edge: string) =>
@@ -188,6 +266,34 @@ describe("G17's step", () => {
     expect(result.undecided).toEqual([])
   })
 
+  it('hands a named edge to the line reading, place by place', async () => {
+    const sheet = { top: 100, bottom: 200 }
+    const result = await measure({
+      scrollHeight: ONE_WINDOW,
+      sheet,
+      named: '.wz-docket',
+    })
+    expect(result.inked).toEqual([
+      {
+        id: 1,
+        selector: 'div.sheet',
+        named: '.wz-docket',
+        edge: 'top',
+        places: 12,
+      },
+    ])
+    const lined = result.points.filter((point) => point.named)
+    expect(lined.map((point) => point.place)).toEqual([...Array(12).keys()])
+    expect(onEdge(lined, 'top')).toHaveLength(12)
+  })
+
+  it('reads no line on an element that no entry names', async () => {
+    const sheet = { top: 100, bottom: 200 }
+    const result = await measure({ scrollHeight: ONE_WINDOW, sheet })
+    expect(result.inked).toEqual([])
+    expect(result.points.some((point) => 'place' in point)).toBe(false)
+  })
+
   it('reports a point that no window settles', async () => {
     const sheet = { top: 500, bottom: MORE_BELOW - 4.5 }
     const result = await measure({ scrollHeight: MORE_BELOW, sheet })
@@ -198,5 +304,165 @@ describe("G17's step", () => {
       edge: 'bottom',
       pinDistance: null,
     })
+  })
+})
+
+describe("G17's capture at the named edge's device scale", () => {
+  const DOCKET: Scene = {
+    scrollHeight: HEIGHT,
+    sheet: { top: 100, bottom: 200 },
+    named: '.wz-docket',
+  }
+
+  // Every device scale the step sets, in order.
+  function scales() {
+    const set: number[] = []
+    const send: Run['send'] = (method, params) => {
+      if (method === 'Emulation.setDeviceMetricsOverride')
+        set.push(params.deviceScaleFactor!)
+    }
+    return { set, send }
+  }
+
+  const fail = () => {
+    throw new Error('broken')
+  }
+
+  it('reads the named edge at scale 2 and sets the scale back', async () => {
+    const { set, send } = scales()
+    const result = await measure(DOCKET, { size: 390, send })
+    expect(set).toEqual([2, 1])
+    const scaled = result.points.filter((point) => point.scaledLine)
+    expect(scaled).toHaveLength(12)
+    expect(onEdge(scaled, 'top')).toHaveLength(12)
+  })
+
+  it.each([
+    ['at another size', DOCKET, 1280],
+    ['without a named edge', { ...DOCKET, named: undefined }, 390],
+  ])('leaves the device scale alone %s', async (_, scene, size) => {
+    const { set, send } = scales()
+    await measure(scene, { size, send })
+    expect(set).toEqual([])
+  })
+
+  it('sets the scale back when the capture throws', async () => {
+    const { set, send } = scales()
+    const broken: Run['send'] = (method, params) => {
+      send(method, params)
+      if (method === 'Page.captureScreenshot' && set.at(-1) === 2) fail()
+    }
+    await expect(measure(DOCKET, { size: 390, send: broken })).rejects.toThrow(
+      'broken',
+    )
+    expect(set).toEqual([2, 1])
+  })
+
+  it.each([
+    ['the reading throws', { 'g17.readLines': fail }, 'broken'],
+    [
+      'the page does not rest',
+      { 'motion.waitForRest': () => ({ rest: false, moving: ['div'] }) },
+      'does not rest',
+    ],
+  ])('sets the scale back when %s', async (_, answers, message) => {
+    const { set, send } = scales()
+    const run = { size: 390, send, answers }
+    await expect(measure(DOCKET, run)).rejects.toThrow(message)
+    expect(set).toEqual([2, 1])
+  })
+
+  it('throws when the box moved with the device scale', async () => {
+    const { set, send } = scales()
+    const boxes = () => [[0, set.length]]
+    const run = { size: 390, send, answers: { 'g17.boxes': boxes } }
+    await expect(measure(DOCKET, run)).rejects.toThrow('the layout moved')
+    expect(set).toEqual([2, 1])
+  })
+
+  it('takes line, paper and board from the scale 2 capture', async () => {
+    const BOARD = [178, 197, 214]
+    const { functions } = browser({
+      scrollHeight: HEIGHT,
+      sheet: { top: 100, bottom: 200 },
+      scale: 2,
+      // Ink on one device row, the one half a CSS pixel inside the edge.
+      pixel: (_, y) =>
+        y === 201 ? [16, 46, 68] : y < 200 ? BOARD : [250, 250, 250],
+    })
+    const sample = {
+      inside: { x: 200, y: 104 },
+      outside: { x: 200, y: 96 },
+      across: [99.5, 100, 100.5].map((y) => ({ x: 200, y })),
+    }
+    const readings = (await functions.readLines('', {
+      samples: [sample],
+      scale: 2,
+    })) as { ratio: number }[]
+    expect(readings[0]).toMatchObject({
+      scale: 2,
+      colour: '#102e44',
+      outside: '#b2c5d6',
+    })
+    expect(readings[0].ratio).toBeGreaterThan(7)
+  })
+
+  it('refuses a capture that is not at the asked scale', async () => {
+    const { functions } = browser({
+      scrollHeight: HEIGHT,
+      sheet: { top: 100, bottom: 200 },
+      pixel: () => [0, 0, 0],
+    })
+    await expect(
+      functions.readLines('', { samples: [], scale: 2 }),
+    ).rejects.toThrow('capture is 400x300, not 800x600')
+  })
+})
+
+// An edge at y = 100 with the board above: the rows the reading crosses, and
+// the pixels 4px inside and outside it.
+describe("G17's line reading", () => {
+  const BOARD = [178, 197, 214]
+  const SHADOWED_BOARD = [170, 189, 207]
+  const INK = [16, 46, 68]
+  const TAG_PAPER = [250, 250, 250]
+
+  async function lineOf(rows: Record<number, number[]>) {
+    const { functions } = browser({
+      scrollHeight: HEIGHT,
+      sheet: { top: 100, bottom: 200 },
+      pixel: (_, y) => rows[y] ?? (y < 100 ? BOARD : TAG_PAPER),
+    })
+    await functions.scan()
+    const sample = {
+      id: 1,
+      inside: { x: 200, y: 104 },
+      outside: { x: 200, y: 96 },
+      across: [98.5, 99.5, 100.5, 101.5].map((y) => ({ x: 200, y })),
+    }
+    const shots = { page: '', pairs: [{ board: '', plain: '' }] }
+    const { points } = (await functions.read(shots, [sample])) as {
+      points: { line: { ratio: number; colour: string } }[]
+    }
+    return points[0].line
+  }
+
+  it('reads the darkest pixel across the edge against the board', async () => {
+    const line = await lineOf({ 100: INK })
+    expect(line.colour).toBe('#102e44')
+    expect(line.ratio).toBeGreaterThan(7)
+  })
+
+  it('takes a cast shadow without a border as no line to speak of', async () => {
+    const line = await lineOf({ 99: SHADOWED_BOARD })
+    expect(line.ratio).toBeLessThan(1.1)
+  })
+
+  it.each([
+    ['not darker than the board', { 100: TAG_PAPER }],
+    ['not darker than the paper', { 100: INK, 104: INK }],
+  ])('reads no line in a pixel %s', async (_, rows) => {
+    const line = await lineOf(rows)
+    expect(line.ratio).toBe(1)
   })
 })
