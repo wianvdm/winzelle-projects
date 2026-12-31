@@ -26,10 +26,13 @@ export const header = {
 
 export const opening = {
   headline: 'We fix, maintain and build in Port Elizabeth.',
+  whoLine:
+    'A family business working across Port Elizabeth (Gqeberha) and most of Nelson Mandela Bay.',
   subtitle:
     'Paving, walls, roofs, waterproofing, painting, kitchens, and small plumbing and electrical jobs, for homes, body corporates and small businesses.',
   phoneLeadIn: 'or phone',
-  freeQuoteNote: 'The visit and the quote are free.',
+  freeQuoteLead: 'The visit and the quote are',
+  freeQuoteWord: 'free',
   sealLabel: 'Stamp: NHBRC registered',
   sealLines: ['registered', 'NHBRC', 'home builder'],
   // Names a supplied registration number in the stamp's accessible name.
