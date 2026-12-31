@@ -255,18 +255,10 @@ svg.leaflet-zoom-animated {
 /* ===== The Bay map: what loadMap.ts draws over Leaflet's panes ===== */
 
 .wz-map-bay {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
   color: var(--color-wz-navy);
   font: 400 var(--text-wz-1) / 1.3 var(--font-wz-serif);
   /* The sea. */
   background: var(--color-wz-mist);
-}
-
-/* The ring sits inside because the frame clips anything outside. */
-.wz-map-frame .wz-map-bay:focus-visible {
-  outline-offset: -3px;
 }
 
 /* ---- Place names of the drawn base */
@@ -488,7 +480,8 @@ svg.leaflet-zoom-animated {
 }
 
 @media (max-width: 1099px) {
-  /* The key names the dots here; other suburbs' names would seem to. */
+  /* The dots have no names here, the key gives them. Any other place name
+     on the map would read as the name of the dot next to it. */
   .wz-map-bay[data-overview] .wz-map-place {
     visibility: hidden;
   }

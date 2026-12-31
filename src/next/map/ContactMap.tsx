@@ -323,6 +323,12 @@ export function ContactMap({ suburbs = mapSuburbs }: ContactMapProps) {
     mapRef.current?.show(next)
   }
 
+  /** A press on the key or the map: what it shows has to be in sight. */
+  function showInSight(next: MapSelection) {
+    select(next)
+    keepMapClearOfBar(bayRef.current!)
+  }
+
   /** False once the visitor has moved on, to the form for example. */
   function focusIsFree() {
     const active = document.activeElement
@@ -375,9 +381,18 @@ export function ContactMap({ suburbs = mapSuburbs }: ContactMapProps) {
   function failLoading(error: unknown) {
     loadFailedRef.current = true
     const { phase: current } = latestRef.current
-    if (current === 'starting' || current === 'live') fail(error)
-    // Nobody asked for the full map yet: "Show the map" tries again.
-    else console.error(error)
+    if (current === 'starting' || current === 'live') {
+      fail(error)
+      return
+    }
+    // Nobody asked for the full map yet, so the note comes without the focus.
+    console.error(error)
+    changePhase('failed')
+  }
+
+  /** A new width loaded the chunk that had failed: the note is out of date. */
+  function clearFailedNote() {
+    if (latestRef.current.phase === 'failed') changePhase('resting')
   }
 
   function rememberFocus(bay: HTMLElement) {
@@ -392,6 +407,7 @@ export function ContactMap({ suburbs = mapSuburbs }: ContactMapProps) {
     const bay = bayRef.current!
     let cancelled = false
     let map: BayMap | null = null
+    const failedBefore = loadFailedRef.current
     loadFailedRef.current = false
 
     async function start() {
@@ -403,9 +419,10 @@ export function ContactMap({ suburbs = mapSuburbs }: ContactMapProps) {
           touchFirst: matchesMedia(TOUCH_FIRST_QUERY),
           suburbs,
           backButton: backRef.current!,
-          onSelect: select,
+          onSelect: showInSight,
         })
         mapRef.current = map
+        if (failedBefore) clearFailedNote()
         resume(map)
       } catch (error) {
         if (!cancelled) failLoading(error)
@@ -432,14 +449,12 @@ export function ContactMap({ suburbs = mapSuburbs }: ContactMapProps) {
   }
 
   function pressSuburb(name: string) {
-    select(selection === name ? null : name)
-    keepMapClearOfBar(bayRef.current!)
+    showInSight(selection === name ? null : name)
   }
 
   function pressBusiness() {
     const opening = selection !== BUSINESS
-    select(opening ? BUSINESS : null)
-    keepMapClearOfBar(bayRef.current!)
+    showInSight(opening ? BUSINESS : null)
     if (!opening) return
     owedFocusRef.current = 'note'
     if (mapRef.current) payOwedFocus()

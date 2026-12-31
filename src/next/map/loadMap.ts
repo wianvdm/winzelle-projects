@@ -62,6 +62,9 @@ const MAX_ZOOM = 17
 const ZOOM_SNAP = 0.25
 const FIRST_ZOOM = 12
 const BAY_MAX_ZOOM = 13
+/** From these zoom levels there is room for place labels of rank 2, then 3. */
+const RANK_2_ZOOM = 11
+const RANK_3_ZOOM = 13
 const SHOWN_MAX_ZOOM = 14
 const FLY_SECONDS = 0.9
 const BOUNDS_PAD = 0.05
@@ -328,8 +331,8 @@ function pointsOf(line: FlatLine): LatLngTuple[] {
 
 /** Which place labels a zoom level has room for: ranks 1 to this one. */
 function labelLevel(zoom: number): string {
-  if (zoom < 11) return '1'
-  return zoom < 13 ? '2' : '3'
+  if (zoom < RANK_2_ZOOM) return '1'
+  return zoom < RANK_3_ZOOM ? '2' : '3'
 }
 
 /* ===== Pieces of the map ===== */

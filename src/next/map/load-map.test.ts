@@ -380,6 +380,77 @@ describe('a font that loads late', () => {
   })
 })
 
+describe('the limits of the map', () => {
+  /** What Leaflet keeps on a map and a layer; its types here leave it out. */
+  const optionsOf = (owner: object) =>
+    (owner as { options: Record<string, unknown> }).options
+
+  // The drawn extent, 5% wider on each side.
+  function expectPaddedExtent(bounds: unknown) {
+    const { _southWest: southWest, _northEast: northEast } = bounds as Record<
+      '_southWest' | '_northEast',
+      { lat: number; lng: number }
+    >
+    expect(southWest.lat).toBeCloseTo(-34.075)
+    expect(southWest.lng).toBeCloseTo(25.278)
+    expect(northEast.lat).toBeCloseTo(-33.745)
+    expect(northEast.lng).toBeCloseTo(25.762)
+  }
+
+  it('keeps the map to the bay and to sensible zooms', () => {
+    const options = optionsOf(setUp().leaflet)
+
+    expect(options).toMatchObject({
+      minZoom: 10,
+      maxZoom: 17,
+      zoomSnap: 0.25,
+      maxBoundsViscosity: 0.8,
+    })
+    expectPaddedExtent(options.maxBounds)
+  })
+
+  it('keeps tile requests to the same box and zooms', () => {
+    const addTo = vi.spyOn(CspSafeTileLayer.prototype, 'addTo')
+    void setUp().bay.goLive()
+
+    const options = optionsOf(addTo.mock.contexts[0] as object)
+    expect(options).toMatchObject({ minZoom: 10, maxZoom: 17 })
+    expectPaddedExtent(options.bounds)
+  })
+
+  it('animates zooms and drags, and stops both for reduced motion', () => {
+    const still = { fadeAnimation: false, markerZoomAnimation: false }
+    const moving = setUp().leaflet
+    expect(optionsOf(moving)).toMatchObject({
+      ...still,
+      zoomAnimation: true,
+      inertia: true,
+    })
+    expect(moving).not.toBeInstanceOf(StillMap)
+
+    reduceMotion()
+    const reduced = setUp().leaflet
+    expect(optionsOf(reduced)).toMatchObject({
+      ...still,
+      zoomAnimation: false,
+      inertia: false,
+    })
+    expect(reduced).toBeInstanceOf(StillMap)
+  })
+
+  it.each([
+    [10, '1'],
+    [11, '2'],
+    [12, '2'],
+    [13, '3'],
+  ])('has room at zoom %d for place labels up to rank %s', (zoom, level) => {
+    const { container, leaflet } = setUp()
+    leaflet.setView([...suburbPoints.Central], zoom, { animate: false })
+
+    expect(container.dataset.labels).toBe(level)
+  })
+})
+
 describe('show', () => {
   it('draws the census edge and pins the photos', () => {
     const { container, bay, all, spot } = setUp()

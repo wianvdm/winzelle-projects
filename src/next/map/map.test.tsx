@@ -511,6 +511,17 @@ describe('pressing an entry', () => {
     expect(document.activeElement).toBe(show())
   })
 
+  it('jumps the map clear of the sticky bar on a dot or pin press too', async () => {
+    await renderMap()
+    bayTop = 40
+
+    act(() => maps[0].settings.onSelect('Lorraine'))
+    expect(scrollBy.mock.calls).toEqual([[{ top: -46, behavior: 'instant' }]])
+
+    act(() => maps[0].settings.onSelect(BUSINESS))
+    expect(scrollBy).toHaveBeenCalledTimes(2)
+  })
+
   it('focuses "Get directions" on a business press, and the entry on the next', async () => {
     await renderMap()
 
@@ -686,14 +697,17 @@ describe('a map that does not load', () => {
     expect(document.activeElement).toBe(tag('Central'))
   })
 
-  it('stays quiet about a chunk nobody asked for, then loads it on the press', async () => {
+  it('says so without taking focus when the chunk fails before a press, then loads it on the press', async () => {
     loader.broken = true
     await renderMap()
-    expect(screen.queryByRole('alert')).toBeNull()
+    expect(document.activeElement).toBe(document.body)
+    show().focus()
+    expectFailedNote()
     expect(console.error).toHaveBeenCalledTimes(1)
 
     press(tag('Central'))
     expect(status()).toMatch(/^Central · /)
+    expect(screen.getByRole('alert')).toBeDefined()
 
     loader.broken = false
     press(show())
@@ -702,6 +716,29 @@ describe('a map that does not load', () => {
     expect(loader.loads).toBe(2)
     expect(maps[0].calls).toEqual(['show Central at once (back)', 'goLive'])
     expect(document.activeElement).toBe(screen.getByRole('region'))
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('takes the note away when a new width loads the chunk after all', async () => {
+    loader.broken = true
+    await renderMap()
+    expect(screen.getByRole('alert')).toBeDefined()
+
+    loader.broken = false
+    await changeWidth(true)
+
+    expect(maps[0].calls).toEqual(['show null at once (no back)'])
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(show().getAttribute('aria-describedby')).toBe('wz-map-note')
+  })
+
+  it('keeps the note of tiles that failed at a new width', async () => {
+    await renderMap()
+    press(show())
+    await maps[0].failTiles()
+    await changeWidth(true)
+
+    expect(screen.getByRole('alert').textContent).toBe(FAILED_NOTE)
   })
 
   it('says so when the chunk fails again on the press, and tries again', async () => {

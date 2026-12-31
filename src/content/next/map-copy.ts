@@ -82,12 +82,11 @@ export function mapLead(suburbs: MapSuburb[]): string {
   return `${lead}${patchWords(patched.map((suburb) => suburb.name))}`
 }
 
-function bayStatus(phone: boolean): string {
-  const press = phone
-    ? 'Press a suburb above.'
-    : 'Press a suburb above, or its dot on the map.'
-  return `${press} The map goes there and pins our photos from it. The Winzelle pin gives our address and directions.`
-}
+const BAY_STATUS_END =
+  'The map goes there and pins our photos from it. The Winzelle pin gives our address and directions.'
+const BAY_STATUS = `Press a suburb above, or its dot on the map. ${BAY_STATUS_END}`
+// The dots take no press on a phone.
+const BAY_STATUS_PHONE = `Press a suburb above. ${BAY_STATUS_END}`
 
 function areaLine(suburb: MapSuburb, suburbs: MapSuburb[]): string {
   if (suburb.edgeArea) {
@@ -114,7 +113,9 @@ export function mapStatus(
   selection: MapSelection,
   view: { suburbs: MapSuburb[]; phone: boolean },
 ): MapStatus {
-  if (!selection) return { name: null, text: bayStatus(view.phone) }
+  if (!selection) {
+    return { name: null, text: view.phone ? BAY_STATUS_PHONE : BAY_STATUS }
+  }
   if (selection === BUSINESS) {
     return {
       name: mapCopy.businessName,
