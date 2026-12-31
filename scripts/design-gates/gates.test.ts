@@ -849,6 +849,77 @@ describe('gateOutcome', () => {
   })
 })
 
+describe('G10 and the interactions a landed section must have', () => {
+  const REQUIRED = [
+    'nav jump',
+    'tile pick',
+    'filter',
+    'hover a photo',
+    'lightbox open',
+    'lightbox next photo',
+    'lightbox close',
+  ]
+  // As motionCheck names them, some with the target it hit.
+  const PRESSES = [
+    'nav jump #wz-work',
+    'tile pick: Roofs',
+    'filter: Paving',
+    'hover a photo',
+    'lightbox open',
+    'lightbox next photo',
+    'lightbox close (Esc)',
+  ]
+  const LANDED_SURVEY = {
+    ...READY_SURVEY,
+    sections: { ...READY_SURVEY.sections, what: true, work: true },
+  }
+
+  function judged(names: string[], survey = LANDED_SURVEY, durationMs = 0) {
+    const data = probeData({ survey })
+    const events = [
+      { type: 'transition', property: 'color', durationMs, selector: '.tab' },
+    ]
+    data.parts.G10 = {
+      atRest: { running: [], scrollBehaviour: {}, reducedMatches: true },
+      interactions: names.map((name) => ({
+        name,
+        events,
+        animations: [],
+        scrollSteps: [0],
+      })),
+    }
+    return gate(finalise(data), 'G10')
+  }
+
+  const without = (required: string) =>
+    PRESSES.filter((name) => !name.startsWith(required))
+
+  it('passes with every one of them', () => {
+    expect(judged(PRESSES).status).toBe('pass')
+  })
+
+  it.each(REQUIRED)('is unknown and names a missing %s', (required) => {
+    const g10 = judged(without(required))
+    expect(g10.status).toBe('unknown')
+    expect(g10.summary).toContain(`; not measured: ${required}`)
+  })
+
+  it('stays fail when one is missing', () => {
+    const g10 = judged(without('filter'), LANDED_SURVEY, 200)
+    expect(g10.status).toBe('fail')
+    expect(g10.summary).toContain('; not measured: filter')
+  })
+
+  it('asks for nothing from a section that is not there', () => {
+    expect(judged(['nav jump #wz-work'], READY_SURVEY).status).toBe('pass')
+  })
+
+  it('stays skipped on a page that is not ready', () => {
+    const unready = { ...LANDED_SURVEY, designReady: false }
+    expect(judged([], unready).status).toBe('skipped')
+  })
+})
+
 describe('incompleteRules (--expect-complete)', () => {
   function wholePage(): ProbeResult {
     const ids = ['G1', 'G2', 'G3', 'G4', 'G5', 'G6', 'G7', 'G8', 'G9', 'G10']
