@@ -159,8 +159,8 @@
   stroke-opacity: 0.65;
 }
 
-svg[data-state='fixed'] .wz-if-problem,
-svg[data-state='problem'] .wz-if-fixed {
+[data-state='fixed'] .wz-if-problem,
+[data-state='problem'] .wz-if-fixed {
   display: none;
 }
 
@@ -174,21 +174,21 @@ svg[data-state='problem'] .wz-if-fixed {
   transition: transform 220ms ease;
 }
 
-svg[data-state='problem'] .wz-slip {
+[data-state='problem'] .wz-slip {
   transform: translate(14px, 0);
 }
 
-svg[data-state='problem'] .wz-lean {
+[data-state='problem'] .wz-lean {
   transform: rotate(-3.5deg);
   transform-origin: 300px 300px;
 }
 
-svg[data-state='problem'] .wz-loose {
+[data-state='problem'] .wz-loose {
   transform: rotate(2.2deg);
   transform-origin: 97px 100px;
 }
 
-svg[data-state='problem'] .wz-hang {
+[data-state='problem'] .wz-hang {
   transform: rotate(3deg);
   transform-origin: 182px 218px;
 }

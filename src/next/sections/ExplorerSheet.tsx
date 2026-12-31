@@ -11,11 +11,12 @@ import {
   type TradeId,
   type TradePart,
 } from '../../content/next/index.ts'
-import { drawingsByTrade, type DrawingView } from '../drawings/index.ts'
+import { drawingsByTrade } from '../drawings/index.ts'
 import { usePickState } from '../pick-state.tsx'
 import { buildWhatsAppLink, messageFor } from '../whatsapp.ts'
 import { PhotoPrint } from './Lightbox.tsx'
 import { STICKY_CLEARANCE_PX } from './StickyBar.tsx'
+import { TracingFilm } from './TracingFilm.tsx'
 
 export const PANEL_ID = 'wz-panel'
 const PANEL_WHATSAPP_ID = 'wz-panel-wa'
@@ -23,7 +24,7 @@ const PANEL_NAME_ID = 'wz-panel-name'
 
 /** Below this the sheet stacks under the tiles and the key under the drawing. */
 export const ONE_COLUMN_QUERY = '(max-width: 1099px)'
-const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)'
+export const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)'
 const KEY_LABEL = 'Parts of the drawing'
 // Marks the sheet's trade as a sample while the visitor has picked none.
 const EXAMPLE_LABEL = 'For example'
@@ -174,11 +175,8 @@ function usePartState(tradeId: TradeId) {
 export function ExplorerSheet() {
   const pickState = usePickState()
   const trade = getTrade(pickState.openTradeId)
-  const TradeDrawing = drawingsByTrade[trade.id]
-  const [view, setView] = useState<DrawingView>('problem')
   const { held, hot, landing, setState } = usePartState(trade.id)
   const frameRef = useRef<HTMLDivElement>(null)
-  const fixed = view === 'fixed'
 
   const setHot = (letter: string | null) =>
     setState((current) => ({ ...current, hot: letter }))
@@ -244,16 +242,6 @@ export function ExplorerSheet() {
             </p>
           </div>
         </div>
-        <button
-          type="button"
-          className="wz-state"
-          aria-pressed={fixed}
-          onClick={() => setView(fixed ? 'problem' : 'fixed')}
-        >
-          {fixed
-            ? whatNeedsDoing.showProblemLabel
-            : whatNeedsDoing.showFixedLabel}
-        </button>
       </div>
 
       <div
@@ -261,8 +249,8 @@ export function ExplorerSheet() {
         ref={frameRef}
         className={landing ? 'wz-panel-drawing wz-landing' : 'wz-panel-drawing'}
       >
-        <TradeDrawing
-          view={view}
+        <TracingFilm
+          TradeDrawing={drawingsByTrade[trade.id]}
           highlight={held}
           hot={hot}
           onPartHover={setHot}

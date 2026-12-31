@@ -1,8 +1,9 @@
 // The shared drawing shell (spec S3 "Surveyor drawing"): one 600x360 figure
 // with a caption strip ("{name}, {view}, not to scale"), problem/fixed state
-// switching via data-state, lettered markers, and a tile crop that renders the
-// fixed state as an aria-hidden thumbnail. One component serves both sizes;
-// the trade components supply only the artwork.
+// switching via data-state (on the svg, or on each layer under a tracing
+// film), lettered markers, and a tile crop that renders the fixed state as an
+// aria-hidden thumbnail. One component serves both sizes; the trade components
+// supply only the artwork.
 import {
   useId,
   useLayoutEffect,
@@ -36,12 +37,22 @@ export interface PartMarker {
   y: number
 }
 
+/** The explorer's tracing film, laid over the full-size drawing. */
+export interface DrawingFilm {
+  /** The film's controls, above the canvas. */
+  rail: ReactNode
+  /** Draws the artwork as the film's two layers, under the markers. */
+  layers: (artwork: ReactNode) => ReactNode
+}
+
 /** Which lettered part is lit, and the marker callbacks for the explorer. */
 export interface DrawingPartProps extends PartHandlers {
   /** Letter of the held (pressed) part: glows, navy marker, strip note. */
   highlight?: string | null
   /** Letter of the part under the pointer or keyboard focus: a lighter glow. */
   hot?: string | null
+  /** With a film each layer carries its own state, and the svg none. */
+  film?: DrawingFilm
 }
 
 export interface DrawingProps extends DrawingPartProps {
@@ -183,6 +194,7 @@ function FullDrawing({
   hot = null,
   onPartHover,
   onPartPress,
+  film,
   children,
 }: DrawingProps) {
   const { ids, titleId } = useDrawingIds()
@@ -191,18 +203,19 @@ function FullDrawing({
 
   return (
     <figure className="wz-drawing">
+      {film?.rail}
       <div className="wz-canvas">
         <svg
           ref={svgRef}
           viewBox="0 0 600 360"
           role="img"
           aria-labelledby={titleId}
-          data-state={view}
+          data-state={film ? undefined : view}
         >
           <title id={titleId}>{drawing.title}</title>
           <MaterialDefs ids={ids} />
           <DrawingKitProvider value={{ ids, tile: false, highlight, hot }}>
-            {children}
+            {film ? film.layers(children) : children}
             {markers.map((marker) => (
               <Marker
                 key={marker.key}

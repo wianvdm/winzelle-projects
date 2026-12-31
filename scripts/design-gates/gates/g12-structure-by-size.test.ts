@@ -244,8 +244,8 @@ describe('steps for built-in gates', () => {
   })
 
   it('names a single-digit gate without the leading zero', async () => {
-    await expect(discoverStep('g05-example.mjs', 'G5')).rejects.toThrow(
-      'no gate module for G5',
+    await expect(discoverStep('g08-example.mjs', 'G8')).rejects.toThrow(
+      'no gate module for G8',
     )
   })
 })
