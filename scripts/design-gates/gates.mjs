@@ -1068,6 +1068,30 @@ function stateMotionFindings({ label, result }) {
   }
 }
 
+// The presses motionCheck must have made once a section is on the page. It
+// leaves one out when it finds no target, so a hidden or renamed control would
+// pass unmeasured. Each entry is the start of the name motionCheck records.
+const REQUIRED_INTERACTIONS = {
+  // The survey does not report the header, which arrives with the hero.
+  hero: ['nav jump'],
+  what: ['tile pick'],
+  work: [
+    'filter',
+    'hover a photo',
+    'lightbox open',
+    'lightbox next photo',
+    'lightbox close',
+  ],
+}
+
+function missingInteractions(interactions, survey) {
+  const isMissing = (required) =>
+    !interactions.some(({ name }) => name.startsWith(required))
+  return Object.entries(REQUIRED_INTERACTIONS)
+    .filter(([section]) => survey?.sections?.[section])
+    .flatMap(([, names]) => names.filter(isMissing))
+}
+
 function g10(parts, survey) {
   const data = parts.G10
   if (!data?.atRest)
@@ -1098,7 +1122,11 @@ function g10(parts, survey) {
     },
     failures: fails,
   }
-  return requireStates(result, states)
+  const missing = [
+    ...missingInteractions(data.interactions, survey),
+    ...states.missing,
+  ]
+  return requireStates(result, { missing })
 }
 
 // What the live map must still draw over the tiles, by the reading that says

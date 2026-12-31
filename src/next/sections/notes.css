@@ -1,0 +1,351 @@
+/* Our notes (spec S4): the film of traced callouts over a print, its lift
+   button and lettered key, and the label sheet's lift-all. No inline styles:
+   the CSP in public/_headers forbids them. */
+
+/* ===== The label sheet's control over every film ===== */
+.wz-lift-all-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: var(--wz-hairline);
+}
+
+/* The label sheet is sticky and a little taller than a 1280x800 window.
+   Focus here brings the links under it into view too, so the next Tab does
+   not scroll the sheet away from the photos it filters. */
+.wz-lift-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 7px 14px;
+  scroll-margin-bottom: 200px;
+  color: var(--color-wz-navy);
+  font: 600 var(--text-wz-1) / 1.2 var(--font-wz-serif);
+  cursor: pointer;
+  background: var(--color-wz-tag-paper);
+  border: 1.5px solid var(--color-wz-navy);
+  border-radius: 3px;
+}
+
+.wz-lift-all[aria-pressed='true'] {
+  color: #ffffff;
+  background: var(--color-wz-navy);
+}
+
+.wz-lift-all-note {
+  margin: 0;
+  color: var(--color-wz-steel);
+  font-size: var(--text-wz-1);
+  line-height: 1.35;
+}
+
+.wz-lift-icon {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+/* ===== The film over the photo, thin enough for the photo to read through ===== */
+.wz-print-frame {
+  position: relative;
+}
+
+/* Clicks fall through to the photo's opener; only the markers take them. */
+.wz-notes-film {
+  position: absolute;
+  z-index: 2;
+  inset: 3px;
+  pointer-events: none;
+  background: linear-gradient(
+    148deg,
+    rgba(251, 248, 241, 0.28) 0%,
+    rgba(237, 243, 247, 0.2) 60%,
+    rgba(251, 248, 241, 0.26) 100%
+  );
+  border: 1px solid rgba(16, 46, 68, 0.22);
+  box-shadow: 2px 3px 6px -3px rgba(16, 38, 58, 0.22);
+  transform-origin: 18% 0%;
+  transition:
+    opacity 220ms ease,
+    transform 220ms ease;
+}
+
+.wz-notes-film[data-lifted='true'] {
+  opacity: 0;
+  transform: translateY(-10px) rotate(-1.5deg);
+}
+
+.wz-notes-trace {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.wz-notes-tick {
+  fill: none;
+  stroke: rgba(16, 46, 68, 0.55);
+  stroke-width: 1;
+}
+
+.wz-notes-tag {
+  position: absolute;
+  bottom: 6%;
+  padding: 1px 7px 3px;
+  color: var(--color-wz-navy);
+  font: 500 var(--text-wz-1) / 1.2 var(--font-wz-voice);
+  letter-spacing: 0.06em;
+  background: rgba(251, 248, 241, 0.9);
+  border: 1px solid rgba(16, 46, 68, 0.35);
+  border-radius: 1.5px;
+}
+
+.wz-notes-tag[data-side='left'] {
+  left: 4%;
+}
+
+.wz-notes-tag[data-side='right'] {
+  right: 4%;
+}
+
+.wz-notes-tag[data-side='top-right'] {
+  top: 9%;
+  right: 6%;
+  bottom: auto;
+}
+
+/* ===== The callouts: glow, leader, dot and lettered marker ===== */
+.wz-notes-glow {
+  fill: none;
+  stroke: var(--color-wz-river);
+  stroke-width: 9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-opacity: 0;
+  transition: stroke-opacity 140ms ease;
+}
+
+.wz-notes-glow.wz-hot {
+  stroke-opacity: 0.42;
+}
+
+.wz-notes-glow.wz-held {
+  stroke-opacity: 0.65;
+}
+
+.wz-notes-casing {
+  fill: none;
+  stroke: rgba(251, 248, 241, 0.9);
+  stroke-width: 3.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.wz-notes-leader {
+  fill: none;
+  stroke: var(--color-wz-navy);
+  stroke-width: 1.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.wz-notes-dot {
+  fill: var(--color-wz-navy);
+  stroke: rgba(251, 248, 241, 0.92);
+  stroke-width: 1.2;
+}
+
+.wz-notes-marker {
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.wz-notes-film[data-lifted='true'] .wz-notes-marker {
+  pointer-events: none;
+}
+
+.wz-notes-disc {
+  fill: var(--color-wz-sheet);
+  stroke: var(--color-wz-navy);
+  stroke-width: 1.5;
+  filter: drop-shadow(0 1px 2px rgba(16, 38, 58, 0.32));
+}
+
+/* The drawing scales with its print, so the letters are sized in its units to
+   show at 14px or more. */
+.wz-notes-letter {
+  fill: var(--color-wz-navy);
+  font: 500 15px var(--font-wz-voice);
+  letter-spacing: 0.04em;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+@media (min-width: 1100px) {
+  .wz-notes-letter {
+    font-size: 18px;
+  }
+
+  .wz-notes-disc,
+  .wz-notes-glow circle {
+    r: 13.5px;
+  }
+}
+
+.wz-notes-marker.wz-hot .wz-notes-disc {
+  stroke: var(--color-wz-river);
+  stroke-width: 2.6;
+}
+
+.wz-notes-marker.wz-held .wz-notes-disc {
+  fill: var(--color-wz-navy);
+}
+
+.wz-notes-marker.wz-held .wz-notes-letter {
+  fill: #ffffff;
+}
+
+/* ===== The lift button under the photo ===== */
+.wz-notes-bar {
+  padding: 8px 2px 4px;
+}
+
+.wz-notes-lift {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 6px 12px;
+  color: var(--color-wz-navy);
+  font: 600 var(--text-wz-1) / 1.1 var(--font-wz-serif);
+  white-space: nowrap;
+  cursor: pointer;
+  background: var(--color-wz-tag-paper);
+  border: 1px solid var(--color-wz-steel);
+  border-radius: 2px;
+}
+
+.wz-notes-lift[aria-pressed='true'] {
+  color: #ffffff;
+  background: var(--color-wz-navy);
+  border-color: var(--color-wz-navy);
+}
+
+/* ===== The lettered key; it folds under its summary on phones only ===== */
+.wz-notes-details {
+  margin: 2px 0 0;
+}
+
+.wz-notes-summary {
+  display: none;
+}
+
+.wz-notes-key {
+  margin: 0 0 2px;
+  padding: 6px 0 0;
+  list-style: none;
+  border-top: var(--wz-hairline);
+}
+
+.wz-notes-key-btn {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px;
+  color: var(--color-wz-navy);
+  font: 400 var(--text-wz-1) / 1.35 var(--font-wz-serif);
+  text-align: left;
+  cursor: pointer;
+  background: none;
+  border: 0;
+  border-radius: 2px;
+}
+
+.wz-notes-key-btn.wz-hot {
+  background: var(--color-wz-tag-paper);
+}
+
+.wz-notes-key-btn[aria-pressed='true'] {
+  background: var(--color-wz-tag-paper);
+  box-shadow: inset 3px 0 0 var(--color-wz-river);
+}
+
+.wz-notes-key-letter {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  font-size: var(--text-wz-1);
+  background: var(--color-wz-sheet);
+  border: 1.2px solid var(--color-wz-navy);
+  border-radius: 50%;
+}
+
+.wz-notes-key-btn[aria-pressed='true'] .wz-notes-key-letter {
+  color: #ffffff;
+  background: var(--color-wz-navy);
+}
+
+.wz-notes-key-btn strong {
+  font-weight: 600;
+}
+
+@media (hover: hover) {
+  .wz-lift-all:hover,
+  .wz-notes-lift:hover {
+    color: #ffffff;
+    background: var(--color-wz-navy);
+  }
+
+  .wz-notes-marker:hover .wz-notes-disc {
+    stroke: var(--color-wz-river);
+    stroke-width: 2.6;
+  }
+
+  .wz-notes-key-btn:hover {
+    background: var(--color-wz-tag-paper);
+  }
+}
+
+@media (max-width: 520px) {
+  .wz-notes-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 44px;
+    padding: 6px 8px;
+    color: var(--color-wz-navy);
+    font: 600 var(--text-wz-1) / 1.2 var(--font-wz-serif);
+    cursor: pointer;
+    border-top: var(--wz-hairline);
+  }
+
+  .wz-notes-summary::after {
+    content: '+';
+  }
+
+  .wz-notes-details[open] .wz-notes-summary::after {
+    content: '\2212';
+  }
+
+  .wz-notes-key {
+    padding-top: 0;
+    border-top: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wz-notes-film,
+  .wz-notes-glow {
+    transition: none;
+  }
+}

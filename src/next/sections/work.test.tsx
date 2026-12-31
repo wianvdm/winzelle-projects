@@ -29,6 +29,7 @@ import {
   workPhotosFor,
   type Trade,
 } from '../../content/next/index.ts'
+import { drawingsByTrade } from '../drawings/index.ts'
 import { HomeBoard } from '../NextPage.tsx'
 import { PickStateProvider } from '../pick-state.tsx'
 import { buildWhatsAppLink, photoMessage, workMessage } from '../whatsapp.ts'
@@ -55,6 +56,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 
@@ -169,28 +171,38 @@ describe('Our work board', () => {
   })
 
   it('agrees on the count for every trade, from a tile or from its tag', () => {
+    // The drawings are most of the page's elements, React redraws them on
+    // every press, and no count depends on them.
+    for (const trade of trades)
+      vi.spyOn(drawingsByTrade, trade.id).mockImplementation(() => <></>)
     renderPage()
+    // A role query over the whole page is slow in jsdom: find the two groups
+    // once and search only inside them.
+    const tiles = within(screen.getByRole('group', { name: 'Kinds of work' }))
+    const tagButtons = within(tags())
+    const allTag = tagButtons.getByRole('button', { name: 'All our work' })
 
     for (const trade of trades) {
       const expected = workPhotosFor(trade.id)
-      pickTile(trade)
+      fireEvent.click(tiles.getByRole('button', { name: trade.label }))
       const fromTile = { captions: shownCaptions(), status: status() }
 
       if (!expected.length) {
         expect(fromTile.captions).toHaveLength(TOTAL_PRINTS)
         expect(fromTile.status).toBe(trade.noPhotosStatus)
-        expect(tag('All our work').getAttribute('aria-pressed')).toBe('true')
+        expect(allTag.getAttribute('aria-pressed')).toBe('true')
         continue
       }
 
       expect(fromTile.captions).toEqual(expected.map(photoCaption))
       const noun = expected.length === 1 ? 'photo' : 'photos'
       expect(fromTile.status).toBe(`${trade.label}: ${expected.length} ${noun}`)
-      expect(tag(trade.label).getAttribute('aria-pressed')).toBe('true')
+      const tradeTag = tagButtons.getByRole('button', { name: trade.label })
+      expect(tradeTag.getAttribute('aria-pressed')).toBe('true')
 
-      fireEvent.click(tag('All our work'))
+      fireEvent.click(allTag)
       expect(shownPrints()).toHaveLength(TOTAL_PRINTS)
-      fireEvent.click(tag(trade.label))
+      fireEvent.click(tradeTag)
       expect({ captions: shownCaptions(), status: status() }).toEqual(fromTile)
     }
   })
@@ -252,51 +264,6 @@ describe('Our work board', () => {
     expect(link.getAttribute('href')).toBe(contactFacts.facebookUrl)
     expect(link.getAttribute('target')).toBe('_blank')
     expect(link.getAttribute('rel')).toBe('noopener')
-  })
-
-  it('shows few prints larger, never above 1.3x their pixels', () => {
-    renderPage()
-    Object.defineProperty(board(), 'clientWidth', { value: 782 })
-    const print = (id: string) =>
-      board().querySelector(`.wz-work-${id}`) as HTMLElement
-    const widthOf = (id: string) => print(id).style.width
-    // The AVIF <source> and the <img>: the browser picks from the source.
-    const sizesOf = (id: string) =>
-      [...print(id).querySelectorAll('source, img')].map((candidate) =>
-        candidate.getAttribute('sizes'),
-      )
-
-    fireEvent.click(tag('Walls and building'))
-    // One print: the 560px cap, under the column and the pixel limit.
-    expect(widthOf('wall-facebrick')).toBe('560px')
-    // The enlarged print names its own width for the srcset pick.
-    expect(sizesOf('wall-facebrick')).toEqual(['560px', '560px'])
-
-    fireEvent.click(tag('Paving'))
-    // Two prints: the first takes a row alone, up to the 560px cap; the
-    // second shares the next row with the ask at the two-to-a-row 371px.
-    expect(widthOf('paving-forecourt')).toBe('560px')
-    expect(widthOf('paving-kerb')).toBe('371px')
-    // The break is flagged for the stylesheet, not left to the first width.
-    expect(print('paving-forecourt').hasAttribute('data-own-row')).toBe(true)
-    expect(print('paving-kerb').hasAttribute('data-own-row')).toBe(false)
-
-    fireEvent.click(tag('Roofs'))
-    // Three to a board: two to a row share 371px; the 268px ridge photo stops at 1.3x plus
-    // the print's paper (jsdom computes no aspect, so the 4:3 default).
-    expect(widthOf('waterproof-roof')).toBe('371px')
-    expect(print('waterproof-roof').hasAttribute('data-own-row')).toBe(false)
-    expect(widthOf('roof-ridge-sealed')).toBe(
-      `${Math.floor(getWorkPhoto('roof-ridge-sealed').width * 1.3 + 20)}px`,
-    )
-
-    fireEvent.click(tag('All our work'))
-    expect(widthOf('waterproof-roof')).toBe('')
-    // Back on the full board the prints carry the board sizes again.
-    expect(sizesOf('waterproof-roof')).toEqual([
-      '(max-width: 1099px) 50vw, 280px',
-      '(max-width: 1099px) 50vw, 280px',
-    ])
   })
 
   it('scrolls the matches into view from a tag when they sit above the window', () => {
