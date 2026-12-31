@@ -152,15 +152,33 @@ const STATE_MEASUREMENTS = [
     sizes: [1280, 1440, 390],
     gates: ['G4', 'G5', 'G10'],
   },
+  {
+    state: 'job-note-open',
+    sizes: [1280, 1440, 390],
+    gates: ['G5', 'G6', 'G10'],
+  },
   { state: 'slip-chosen', sizes: [1280, 1440, 390], gates: ['G5', 'G10'] },
 ]
 
 const isFilled = (list) => Array.isArray(list) && list.length > 0
 const allJudged = (list) => isFilled(list) && list.every((item) => item?.status)
+// Content that overflows a phone window widens innerWidth and leaves
+// clientWidth. A run that found something there has to count, or the failure
+// would read as unmeasured; on this path it can only fail.
+const tookWidth = (run) =>
+  run.innerWidth === run.width ||
+  (run.clientWidth === run.width && reflowFailures(run).length > 0)
+// A window that did not take the width measured some other layout.
+const isReflowRun = (run) =>
+  Number.isFinite(run?.width) &&
+  Array.isArray(run.clipped) &&
+  Array.isArray(run.offscreenText) &&
+  tookWidth(run)
 // Anything less than this is a step that measured nothing.
 const USABLE_STATE_RESULT = {
   G4: (result) => allJudged(result?.stops),
   G5: (result) => allJudged(result?.targets),
+  G6: (result) => isFilled(result?.runs) && result.runs.every(isReflowRun),
   G10: (result) =>
     result?.atRest?.reducedMatches === true && isFilled(result.interactions),
 }
@@ -687,11 +705,8 @@ function footerBaseRowFailures(run) {
   ]
 }
 
-function g6(parts) {
-  const runs = parts.G6?.runs || []
-  if (!runs.length)
-    return { status: 'unknown', summary: 'no reflow run completed' }
-  const fails = runs.flatMap((run) => [
+function reflowFailures(run) {
+  return [
     ...footerBaseRowFailures(run),
     ...(run.sideways
       ? [
@@ -714,18 +729,60 @@ function g6(parts) {
         reason: `text outside the viewport (${item.left}–${item.right}px)`,
       }),
     ),
-  ])
-  return {
+  ]
+}
+
+// A state run's width is not the size the state was reached at, so both are
+// named.
+function namedReflowFailures(run) {
+  const found = reflowFailures(run)
+  if (!run.stateLabel) return found
+  return found.map((item) => ({
+    ...item,
+    text: `${run.stateLabel}, width ${run.width}: ${item.text}`,
+  }))
+}
+
+// One entry covers only some widths, so a state's usable entries count
+// together.
+function missingReflowWidths(bySize) {
+  if (!bySize) return []
+  return STATE_MEASUREMENTS.filter((row) => row.gates.includes('G6')).flatMap(
+    ({ state }) => {
+      const ran = new Set(
+        bySize
+          .filter((entry) => entry.state === state)
+          .filter((entry) => USABLE_STATE_RESULT.G6(entry.result))
+          .flatMap((entry) => entry.result.runs.map((run) => run.width)),
+      )
+      return REFLOW_WIDTHS.filter((width) => !ran.has(width)).map(
+        (width) => `${state} at width ${width}`,
+      )
+    },
+  )
+}
+
+function g6(parts) {
+  const loaded = parts.G6?.runs || []
+  if (!loaded.length)
+    return { status: 'unknown', summary: 'no reflow run completed' }
+  const states = stateEntries('G6', parts.G6.bySize)
+  const runs = [...loaded, ...stateItems(states, 'runs')]
+  const fails = runs.flatMap(namedReflowFailures)
+  const widthOf = (run) =>
+    run.stateLabel ? `${run.width} (${run.stateLabel})` : run.width
+  const result = {
     status: verdict(fails, []),
     summary: runs
       .map(
         (run) =>
-          `${run.width}: sw ${run.scrollWidth}/${run.clientWidth}${run.clipped.length ? `, ${run.clipped.length} clipped` : ''}${run.offscreenText.length ? `, ${run.offscreenText.length} offscreen` : ''}`,
+          `${widthOf(run)}: sw ${run.scrollWidth}/${run.clientWidth}${run.clipped.length ? `, ${run.clipped.length} clipped` : ''}${run.offscreenText.length ? `, ${run.offscreenText.length} offscreen` : ''}`,
       )
       .join('; '),
     measured: {
       runs: runs.map((run) =>
         pick(run, [
+          'stateLabel',
           'width',
           'innerWidth',
           'clientWidth',
@@ -740,6 +797,9 @@ function g6(parts) {
     },
     failures: fails,
   }
+  return requireStates(result, {
+    missing: [...states.missing, ...missingReflowWidths(parts.G6.bySize)],
+  })
 }
 
 function stemsOf(label) {
@@ -1408,6 +1468,16 @@ export const VIEWPORTS = {
   390: { width: 390, height: 844, mobile: true },
 }
 export const REFLOW_WIDTHS = [320, 390, 768, 1280, 1440, 1920]
+const PHONE_BREAKPOINT = 390
+const DESKTOP_REFLOW_HEIGHT = 900
+const PHONE_REFLOW_HEIGHT = 844
+
+// The window a reflow width is measured in, at load and in a driver state.
+export function reflowViewport(width) {
+  const mobile = width <= PHONE_BREAKPOINT
+  const height = mobile ? PHONE_REFLOW_HEIGHT : DESKTOP_REFLOW_HEIGHT
+  return { width, height, mobile }
+}
 const EXPECTED_SCREENSHOTS = [
   ...Object.values(VIEWPORTS).map(
     (viewport) => `${viewport.width}x${viewport.height}`,

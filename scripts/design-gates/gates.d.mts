@@ -54,6 +54,7 @@ export interface ProbeViewport {
 
 export const VIEWPORTS: Record<number, ProbeViewport>
 export const REFLOW_WIDTHS: number[]
+export function reflowViewport(width: number): ProbeViewport
 export const INSTANT_MS: number
 
 export interface ProbeResult {

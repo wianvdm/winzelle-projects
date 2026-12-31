@@ -1,0 +1,140 @@
+/* ===== Folded note (spec S6): a strip button inside a heading, a summary
+   that carries content, and the body it opens ===== */
+
+.wz-fold-strip {
+  margin: 0;
+  font: inherit;
+}
+
+.wz-fold-button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 14px;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 14px;
+  color: var(--color-wz-navy);
+  font: inherit;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.wz-fold-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 22px;
+  min-width: 0;
+}
+
+.wz-fold-title {
+  color: var(--color-wz-steel);
+  font-size: var(--text-wz-1);
+}
+
+.wz-fold-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 22px;
+  font-size: var(--text-wz-1);
+  line-height: 1.35;
+}
+
+.wz-fold-action {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font: 600 var(--text-wz-1) / 1.2 var(--font-wz-serif);
+}
+
+.wz-fold-chevron {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.wz-fold-button[aria-expanded='true'] .wz-fold-chevron {
+  transform: rotate(180deg);
+}
+
+@media (hover: hover) {
+  .wz-fold-button:hover .wz-fold-word {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+.wz-fold-body[hidden] {
+  display: none;
+}
+
+/* Opening clips the body into view; folding is instant. */
+.wz-fold-body.wz-fold-revealing {
+  animation: wz-fold-reveal var(--wz-reveal-ms) ease-out;
+}
+
+@keyframes wz-fold-reveal {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+/* A pinned tag-paper strip. Folded, its open (bottom) edge carries a crease
+   and the turned-under layer shows below it. */
+.wz-fold {
+  position: relative;
+  background: var(--color-wz-tag-paper);
+  border: var(--wz-hairline);
+  box-shadow: var(--shadow-wz-note);
+}
+
+.wz-fold + .wz-fold {
+  margin-top: 22px;
+}
+
+.wz-fold[data-open='false'] {
+  background-image: linear-gradient(
+    to top,
+    rgba(16, 38, 58, 0.08),
+    rgba(16, 38, 58, 0) 6px
+  );
+  box-shadow:
+    var(--shadow-wz-note),
+    0 3px 0 -1px var(--wz-fold-underside),
+    0 4px 0 -1px rgba(56, 85, 108, 0.6);
+}
+
+.wz-fold > .wz-fold-body {
+  padding: 14px 20px 18px;
+  border-top: 1px solid rgba(56, 85, 108, 0.4);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+
+@media (max-width: 1099px) {
+  .wz-fold-button {
+    padding: 8px 12px;
+  }
+
+  .wz-fold > .wz-fold-body {
+    padding: 12px 14px 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wz-fold-body.wz-fold-revealing {
+    animation: none;
+  }
+}
