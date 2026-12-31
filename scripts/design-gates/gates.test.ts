@@ -1,3 +1,6 @@
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -7,6 +10,8 @@ import {
   incompleteRules,
 } from './gates.mjs'
 import type { ProbeResult } from './gates.mjs'
+// @ts-expect-error the script ships no type declarations
+import { discover } from './probe.mjs'
 // @ts-expect-error the script ships no type declarations
 import { headersFor, parseHeadersFile } from './serve.mjs'
 
@@ -914,5 +919,426 @@ describe('serve.mjs _headers matching', () => {
       '/assets/*',
       '/next',
     ])
+  })
+})
+
+describe('discovered verdict modules', () => {
+  const passing = {
+    id: 'G99',
+    title: 'Example',
+    verdict: () => ({
+      status: 'pass' as const,
+      summary: 'fixture measured',
+      measured: { checks: 1 },
+      failures: [],
+      manual: [],
+    }),
+  }
+
+  it('leaves a module out without parts and includes it with parts', () => {
+    expect(finalise(probeData(), [passing]).gates.G99).toBeUndefined()
+    const data = probeData()
+    data.parts.G99 = []
+    const result = finalise(data, [passing])
+    expect(gate(result, 'G99')).toMatchObject({
+      title: 'Example',
+      status: 'pass',
+      summary: 'fixture measured',
+    })
+  })
+
+  it('reports a discovered skip in incompleteRules', () => {
+    const skipping = {
+      ...passing,
+      verdict: () => ({
+        status: 'skipped' as const,
+        summary: 'no fixture subject',
+        failures: [],
+        manual: [],
+      }),
+    }
+    const data = probeData()
+    data.parts.G99 = []
+    const result = finalise(data, [skipping])
+    expect(incompleteRules(result)).toContain('G99 Example: skipped')
+  })
+
+  it('turns a discovered skip with a step error into unknown and fails outcome', () => {
+    const skipping = {
+      ...passing,
+      verdict: () => ({
+        status: 'skipped' as const,
+        summary: 'no fixture subject',
+        failures: [],
+        manual: [],
+      }),
+    }
+    const data = probeData()
+    data.parts.G99 = []
+    data.errors.G99 = ['fixture step: boom']
+    const result = finalise(data, [skipping])
+    expect(gate(result, 'G99').status).toBe('unknown')
+    expect(gateOutcome(result).unknown).toContain('G99 Example')
+    expect(gateOutcome(result).ok).toBe(false)
+  })
+
+  it('keeps a discovered fail with a step error failed and lists probeErrors', () => {
+    const failing = {
+      ...passing,
+      verdict: () => ({
+        status: 'fail' as const,
+        summary: 'fixture failure',
+        failures: [{ text: 'failure' }],
+        manual: [],
+      }),
+    }
+    const data = probeData()
+    data.parts.G99 = []
+    data.errors.G99 = ['state load: not ready']
+    const result = gate(finalise(data, [failing]), 'G99')
+    expect(result.status).toBe('fail')
+    expect(result.probeErrors).toEqual(['state load: not ready'])
+  })
+
+  it('appends scenario failures to G7 with their context', () => {
+    const data = probeData()
+    data.parts.G7 = {
+      links: [
+        {
+          selector: '#wz-hero-wa',
+          text: 'WhatsApp us',
+          href: 'https://wa.me/27828781557?text=Hello',
+          status: 'pass',
+          problems: [],
+          message: 'Hello',
+          target: '_blank',
+        },
+      ],
+      tiles: { tiles: [], picks: [] },
+      scenarios: [
+        {
+          name: 'fixture scenario',
+          state: 'load',
+          size: 1280,
+          failures: [
+            {
+              selector: '#hero',
+              text: 'wrong message',
+              reason: 'fixture',
+              extra: 1,
+            },
+          ],
+        },
+      ],
+    }
+    const g7 = gate(finalise(data), 'G7')
+    expect(g7.status).toBe('fail')
+    expect(g7.failures[0]).toEqual({
+      selector: '#hero',
+      text: 'fixture scenario (load, 1280): wrong message',
+      reason: 'fixture',
+      extra: 1,
+    })
+    expect(g7.measured).toMatchObject({
+      scenarios: [
+        { name: 'fixture scenario', state: 'load', size: 1280, failures: 1 },
+      ],
+    })
+  })
+
+  it('fails the outcome for an unreached state', () => {
+    const result = finalise(
+      probeData({
+        states: [
+          {
+            state: 'load',
+            size: 390,
+            reached: false,
+            ms: 5,
+            error: 'not ready',
+          },
+        ],
+      }),
+    )
+    expect(gateOutcome(result)).toMatchObject({
+      ok: false,
+      states: ['state load at 390: not ready'],
+    })
+  })
+})
+
+const FIXTURE_MODULES: Record<string, string> = {
+  'states/alpha.mjs': `export default {
+  name: 'alpha',
+  sizes: [1280, 390],
+  actions: [{ press: '.wz-print-open' }],
+  ready: 'dialog[open]',
+}`,
+  'states/zeta.mjs': `export default { name: 'zeta', sizes: [1440], actions: [], ready: 'main' }`,
+  'gates/g99-example.mjs': `export default {
+  id: 'G99',
+  title: 'Example',
+  verdict(parts) {
+    const items = (parts.G99 || []).flatMap((entry) =>
+      (entry.result || []).map((item) => ({ ...item, viewport: entry.size })),
+    )
+    if (!items.length)
+      return { status: 'skipped', summary: 'no heading found', failures: [], manual: [] }
+    const failures = items.filter((item) => !item.text).map((item) => ({
+      selector: item.selector,
+      text: item.text,
+      reason: 'heading has no text',
+      viewport: item.viewport,
+    }))
+    return {
+      status: failures.length ? 'fail' : 'pass',
+      summary: items.length + ' headings measured',
+      measured: { checks: items.length },
+      failures,
+      manual: [],
+    }
+  },
+}`,
+  'steps/g99-example.mjs': `export default {
+  gate: 'G99',
+  sizes: [1280],
+  states: ['alpha'],
+  run: async (page) => page.call('a.measure'),
+}`,
+  'g7/example.mjs': `export default { name: 'example', state: 'alpha', expect: () => [] }`,
+  'inpage/b.js': `window.__probe.extend('b', {})`,
+  'inpage/a.js': `window.__probe.extend('a', {
+  measure() {
+    const element = document.querySelector('main h1')
+    if (!element) return []
+    return [{
+      selector: window.__probe.shared.selectorOf(element),
+      text: window.__probe.shared.clean(element.textContent),
+    }]
+  },
+})`,
+}
+
+async function fixtureRoot(overrides: Record<string, string> = {}) {
+  const root = await mkdtemp(path.join(tmpdir(), 'design-gate-discovery-'))
+  for (const [file, source] of Object.entries({
+    ...FIXTURE_MODULES,
+    ...overrides,
+  })) {
+    await mkdir(path.join(root, path.dirname(file)), { recursive: true })
+    await writeFile(path.join(root, file), source)
+  }
+  return root
+}
+
+describe('discover', () => {
+  it('returns empty lists for missing directories', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'design-gate-empty-'))
+    try {
+      expect(await discover(root)).toEqual({
+        states: [],
+        gates: [],
+        steps: [],
+        scenarios: [],
+        inpage: [],
+      })
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  it('sorts each directory, reads in-page source and ignores declarations and tests', async () => {
+    const root = await fixtureRoot({
+      'gates/g98-first.mjs': `export default { id: 'G98', title: 'First', verdict: () => ({}) }`,
+      'gates/ignored.test.ts': 'not valid javascript',
+      'states/ignored.d.mts': 'not javascript',
+    })
+    try {
+      const found = await discover(root)
+      expect(found.states.map((item: { file: string }) => item.file)).toEqual([
+        'alpha.mjs',
+        'zeta.mjs',
+      ])
+      expect(found.gates.map((item: { id: string }) => item.id)).toEqual([
+        'G98',
+        'G99',
+      ])
+      expect(found.inpage.map((item: { file: string }) => item.file)).toEqual([
+        'a.js',
+        'b.js',
+      ])
+      expect(found.inpage[0].source).toContain("extend('a'")
+      expect(found.steps[0]).toMatchObject({
+        file: 'g99-example.mjs',
+        gate: 'G99',
+      })
+      expect(found.scenarios[0]).toMatchObject({
+        file: 'example.mjs',
+        state: 'alpha',
+      })
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  it.each([
+    [
+      'missing default',
+      'gates/g99-example.mjs',
+      'export const noDefault = true',
+      'missing default export',
+    ],
+    [
+      'missing field',
+      'gates/g99-example.mjs',
+      `export default { id: 'G99', verdict: () => ({}) }`,
+      'missing field title',
+    ],
+    [
+      'id mismatch',
+      'gates/g99-example.mjs',
+      `export default { id: 'G98', title: 'Bad', verdict: () => ({}) }`,
+      'gate id must match',
+    ],
+    [
+      'built-in id',
+      'gates/g09-copy.mjs',
+      `export default { id: 'G09', title: 'Bad', verdict: () => ({}) }`,
+      'G1-G12',
+    ],
+    [
+      'duplicate gate',
+      'gates/g99-zcopy.mjs',
+      FIXTURE_MODULES['gates/g99-example.mjs']!,
+      'duplicate gate id',
+    ],
+    [
+      'step mismatch',
+      'steps/g99-example.mjs',
+      `export default { gate: 'G98', sizes: [1280], states: ['alpha'], run: () => [] }`,
+      'step gate must match',
+    ],
+    [
+      'missing gate',
+      'steps/g98-missing.mjs',
+      `export default { gate: 'G98', sizes: [1280], states: ['alpha'], run: () => [] }`,
+      'no gate module for G98',
+    ],
+    [
+      'unknown state',
+      'steps/g99-example.mjs',
+      `export default { gate: 'G99', sizes: [1280], states: ['gone'], run: () => [] }`,
+      'unknown state gone',
+    ],
+    [
+      'unknown size',
+      'states/alpha.mjs',
+      `export default { name: 'alpha', sizes: [999], actions: [], ready: 'main' }`,
+      'unknown size 999',
+    ],
+    [
+      'no common size',
+      'steps/g99-example.mjs',
+      `export default { gate: 'G99', sizes: [1440], states: ['alpha'], run: () => [] }`,
+      'no size in common',
+    ],
+    [
+      'duplicate state',
+      'states/copy.mjs',
+      FIXTURE_MODULES['states/alpha.mjs']!,
+      'duplicate state name',
+    ],
+    [
+      'scenario state',
+      'g7/example.mjs',
+      `export default { name: 'bad', state: 'gone', expect: () => [] }`,
+      'unknown state gone',
+    ],
+    [
+      'scenario size',
+      'g7/example.mjs',
+      `export default { name: 'bad', state: 'alpha', sizes: [1440], expect: () => [] }`,
+      'no size in common with its state',
+    ],
+  ])(
+    'rejects %s with the file in the error',
+    async (_name, file, source, message) => {
+      const root = await fixtureRoot({ [file]: source })
+      try {
+        const error = await discover(root).catch(
+          (reason: unknown) => reason as Error,
+        )
+        expect(error.message).toContain(message)
+        expect(error.message).toContain(file.split('/').pop())
+      } finally {
+        await rm(root, { recursive: true, force: true })
+      }
+    },
+  )
+
+  it('runs the fixture verdict through finalise for pass, fail and skipped', async () => {
+    const root = await fixtureRoot()
+    try {
+      const found = await discover(root)
+      const module = found.gates.find(
+        (item: { id: string }) => item.id === 'G99',
+      )
+      const entry = (result: unknown) => [
+        {
+          step: 'g99-example',
+          state: 'alpha',
+          size: 1280,
+          result,
+        },
+      ]
+      const passing = probeData()
+      passing.parts.G99 = entry([{ selector: 'h1', text: 'Heading' }])
+      expect(gate(finalise(passing, [module]), 'G99').status).toBe('pass')
+
+      const failing = probeData()
+      failing.parts.G99 = entry([{ selector: 'h1', text: '' }])
+      expect(gate(finalise(failing, [module]), 'G99')).toMatchObject({
+        status: 'fail',
+        failures: [
+          {
+            selector: 'h1',
+            text: '',
+            reason: 'heading has no text',
+            viewport: 1280,
+          },
+        ],
+      })
+
+      const skipping = probeData()
+      skipping.parts.G99 = entry([])
+      expect(gate(finalise(skipping, [module]), 'G99').status).toBe('skipped')
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  it('allows a step that shares a size with at least one of its states', async () => {
+    const root = await fixtureRoot({
+      'steps/g99-example.mjs': `export default { gate: 'G99', sizes: [1280], states: 'all', run: () => [] }`,
+    })
+    try {
+      const found = await discover(root)
+      expect(found.steps[0].states).toBe('all')
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  it('contains the shipped states, verdicts and in-page extensions', async () => {
+    const found = await discover()
+    expect(found.states.map((item: { name: string }) => item.name)).toEqual(
+      expect.arrayContaining(['lightbox-first', 'load', 'work-filtered']),
+    )
+    expect(found.gates.map((item: { id: string }) => item.id)).toEqual(
+      expect.arrayContaining(['G19', 'G20']),
+    )
+    expect(found.inpage.map((item: { file: string }) => item.file)).toEqual(
+      expect.arrayContaining(['motion.js', 'overlap.js']),
+    )
   })
 })

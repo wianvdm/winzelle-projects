@@ -9,9 +9,9 @@
 // itself broke (Chrome launch, navigation); 2 = bad arguments; 4 = at least
 // one gate failed or came back unknown, or the page is incomplete under
 // --expect-complete.
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { launchChrome } from './cdp.mjs'
 import {
   classifyRequest,
@@ -22,6 +22,7 @@ import {
   VIEWPORTS,
 } from './gates.mjs'
 import { renderMarkdown } from './report.mjs'
+import { overlapPairs as measureOverlapPairs } from './lib/overlap.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 // VIEWPORTS and REFLOW_WIDTHS come from gates.mjs so the expected screenshot
@@ -36,6 +37,9 @@ const EXPECT_COMPLETE_FLAG = '--expect-complete'
 const MAX_SINGLE_SHOT_PX = 16000
 const LOAD_TIMEOUT_MS = 60000
 const MAP_TILES_TIMEOUT_MS = 20000
+const STATE_READY_TIMEOUT_MS = 5000
+const STATE_READY_POLL_MS = 100
+const BUILT_IN_GATE_COUNT = 12
 // A valid 1x1 PNG: the probe's stand-in for every OpenStreetMap tile.
 const STUB_TILE_PNG_BASE64 =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
@@ -49,6 +53,139 @@ const KEYS = {
     code: 'ArrowRight',
     windowsVirtualKeyCode: 39,
   },
+}
+
+async function filesIn(root, directory, extension) {
+  try {
+    return (await readdir(path.join(root, directory)))
+      .filter((file) => file.endsWith(extension))
+      .sort()
+  } catch (error) {
+    if (error.code === 'ENOENT') return []
+    throw error
+  }
+}
+
+function requireFields(file, value, fields) {
+  if (!value || typeof value !== 'object')
+    throw new Error(`${file}: missing default export`)
+  for (const field of fields)
+    if (value[field] === undefined || value[field] === null)
+      throw new Error(`${file}: missing field ${field}`)
+}
+
+async function importModules(root, directory) {
+  const modules = []
+  for (const file of await filesIn(root, directory, '.mjs')) {
+    const url = pathToFileURL(path.join(root, directory, file)).href
+    const imported = await import(url)
+    requireFields(file, imported.default, [])
+    modules.push({ ...imported.default, file })
+  }
+  return modules
+}
+
+function validateSizes(file, sizes) {
+  if (!Array.isArray(sizes) || !sizes.length)
+    throw new Error(`${file}: sizes must be a non-empty array`)
+  for (const size of sizes)
+    if (!Object.hasOwn(VIEWPORTS, size))
+      throw new Error(`${file}: unknown size ${size}`)
+}
+
+function validateStates(states) {
+  const byName = new Map()
+  for (const state of states) {
+    requireFields(state.file, state, ['name', 'sizes', 'actions', 'ready'])
+    validateSizes(state.file, state.sizes)
+    if (byName.has(state.name))
+      throw new Error(`${state.file}: duplicate state name ${state.name}`)
+    byName.set(state.name, state)
+  }
+  return byName
+}
+
+function validateGates(gates) {
+  const ids = new Set()
+  for (const gate of gates) {
+    requireFields(gate.file, gate, ['id', 'title', 'verdict'])
+    const match = /^g(\d{2})-[^/]+\.mjs$/.exec(gate.file)
+    if (!match || gate.id !== `G${match[1]}`)
+      throw new Error(`${gate.file}: gate id must match its file name`)
+    if (Number(match[1]) <= BUILT_IN_GATE_COUNT)
+      throw new Error(
+        `${gate.file}: G1-G12 are built in and cannot be replaced`,
+      )
+    if (ids.has(gate.id))
+      throw new Error(`${gate.file}: duplicate gate id ${gate.id}`)
+    ids.add(gate.id)
+  }
+  return ids
+}
+
+function statesForStep(step, stateByName) {
+  const names = step.states === 'all' ? [...stateByName.keys()] : step.states
+  if (!Array.isArray(names) || !names.length)
+    throw new Error(`${step.file}: states must be 'all' or a non-empty array`)
+  return names.map((name) => {
+    const state = stateByName.get(name)
+    if (!state) throw new Error(`${step.file}: unknown state ${name}`)
+    return state
+  })
+}
+
+function validateSteps(steps, stateByName, gateIds) {
+  for (const step of steps) {
+    requireFields(step.file, step, ['gate', 'sizes', 'states', 'run'])
+    const match = /^g(\d{2})-[^/]+\.mjs$/.exec(step.file)
+    if (!match || step.gate !== `G${match[1]}`)
+      throw new Error(`${step.file}: step gate must match its file name`)
+    if (!gateIds.has(step.gate))
+      throw new Error(`${step.file}: no gate module for ${step.gate}`)
+    validateSizes(step.file, step.sizes)
+    const namedStates = statesForStep(step, stateByName)
+    const sharesSize = namedStates.some((state) =>
+      step.sizes.some((size) => state.sizes.includes(size)),
+    )
+    if (!sharesSize)
+      throw new Error(`${step.file}: no size in common with any state`)
+  }
+}
+
+function validateScenarios(scenarios, stateByName) {
+  for (const scenario of scenarios) {
+    requireFields(scenario.file, scenario, ['name', 'state', 'expect'])
+    const state = stateByName.get(scenario.state)
+    if (!state)
+      throw new Error(`${scenario.file}: unknown state ${scenario.state}`)
+    const sizes = scenario.sizes || state.sizes
+    validateSizes(scenario.file, sizes)
+    if (!sizes.some((size) => state.sizes.includes(size)))
+      throw new Error(`${scenario.file}: no size in common with its state`)
+  }
+}
+
+async function readInpage(root) {
+  const inpage = []
+  for (const file of await filesIn(root, 'inpage', '.js'))
+    inpage.push({
+      file,
+      source: await readFile(path.join(root, 'inpage', file), 'utf8'),
+    })
+  return inpage
+}
+
+export async function discover(root = HERE) {
+  const [states, gates, steps, scenarios] = await Promise.all(
+    ['states', 'gates', 'steps', 'g7'].map((directory) =>
+      importModules(root, directory),
+    ),
+  )
+  const stateByName = validateStates(states)
+  const gateIds = validateGates(gates)
+  validateSteps(steps, stateByName, gateIds)
+  validateScenarios(scenarios, stateByName)
+  return { states, gates, steps, scenarios, inpage: await readInpage(root) }
 }
 
 class Page {
@@ -68,8 +205,9 @@ class Page {
     return this.session.send(method, params)
   }
 
-  async init() {
+  async init(inpage = []) {
     this.library = await readFile(path.join(HERE, 'inpage.js'), 'utf8')
+    this.inpage = inpage
     await Promise.all(
       ['Page.enable', 'Runtime.enable', 'Log.enable', 'Network.enable'].map(
         (method) => this.send(method),
@@ -206,6 +344,7 @@ class Page {
       throw new Error(`navigation failed: ${navigation.errorText}`)
     await loaded
     await this.evaluate(this.library)
+    for (const extension of this.inpage) await this.evaluate(extension.source)
     await this.mouseAway()
     return this.call('ready')
   }
@@ -222,6 +361,7 @@ class Page {
 
   async press(name) {
     const key = KEYS[name]
+    if (!key) throw new Error(`unknown key ${name}`)
     await this.send('Input.dispatchKeyEvent', {
       type: key.text ? 'keyDown' : 'rawKeyDown',
       ...key,
@@ -251,12 +391,104 @@ class Page {
     })
   }
 
-  async clickElement(id) {
-    const point = await this.call('pointFor', id)
+  async clickElement(id, options = {}) {
+    const point = options.point || (await this.call('pointFor', id))
     if (point.error) throw new Error(point.error)
     await this.click(point)
-    await this.call('settle', 900)
+    if (options.settle !== false) await this.call('settle', 900)
     return point
+  }
+
+  async pressId(target) {
+    if (typeof target !== 'string') return this.rolePressId(target)
+    const id = await this.evaluate(`(() => {
+      const shared = window.__probe.shared
+      const element = [...document.querySelectorAll(${JSON.stringify(target)})]
+        .find(shared.isShown)
+      return element ? shared.idOf(element) : 0
+    })()`)
+    if (!id) throw new Error(`no shown element matches ${target}`)
+    return id
+  }
+
+  async rolePressId(target) {
+    const documentObject = await this.send('Runtime.evaluate', {
+      expression: 'document',
+    })
+    const { nodes } = await this.send('Accessibility.queryAXTree', {
+      objectId: documentObject.result.objectId,
+      role: target.role,
+      accessibleName: target.name,
+    })
+    const found = nodes.find(
+      (node) =>
+        !node.ignored &&
+        node.role?.value === target.role &&
+        node.name?.value === target.name,
+    )
+    if (!found?.backendDOMNodeId)
+      throw new Error(`no accessible ${target.role} named ${target.name}`)
+    const { object } = await this.send('DOM.resolveNode', {
+      backendNodeId: found.backendDOMNodeId,
+    })
+    const response = await this.send('Runtime.callFunctionOn', {
+      objectId: object.objectId,
+      functionDeclaration:
+        'function () { return window.__probe.shared.idOf(this) }',
+      returnByValue: true,
+    })
+    return response.result.value
+  }
+
+  pointOutside(point) {
+    return (
+      point.x < 0 ||
+      point.x > this.viewport.width ||
+      point.y < 0 ||
+      point.y > this.viewport.height
+    )
+  }
+
+  async pressPoint(id) {
+    let point = await this.call('pointFor', id)
+    if (point.error) throw new Error(point.error)
+    if (this.pointOutside(point)) {
+      const top = await this.evaluate(
+        `scrollY + (${point.y}) - innerHeight / 2`,
+      )
+      await this.call('scrollToY', top, 900)
+      point = await this.call('pointFor', id)
+      if (point.error) throw new Error(point.error)
+    }
+    if (this.pointOutside(point))
+      throw new Error(
+        `target centre (${point.x}, ${point.y}) is outside the viewport after scrolling`,
+      )
+    if (!point.hitOk)
+      throw new Error(
+        `press hits ${point.hit || 'no element'} instead of the target`,
+      )
+    return point
+  }
+
+  async pressTarget(target, options = {}) {
+    const id = await this.pressId(target)
+    const point = await this.pressPoint(id)
+    return this.clickElement(id, { ...options, point })
+  }
+
+  async type(text) {
+    const editable = await this.evaluate(`(() => {
+      const element = document.activeElement
+      if (!element || element.readOnly || element.disabled) return false
+      if (element.isContentEditable || element.localName === 'textarea') return true
+      return element.localName === 'input' && ![
+        'button', 'submit', 'reset', 'image', 'checkbox', 'radio', 'range', 'color', 'file', 'hidden'
+      ].includes(element.type)
+    })()`)
+    if (!editable) throw new Error('focused element is not editable')
+    for (const character of text)
+      await this.send('Input.insertText', { text: character })
   }
 
   async capture(file, clip) {
@@ -274,6 +506,83 @@ class Page {
       width: buffer.readUInt32BE(16),
       height: buffer.readUInt32BE(20),
     }
+  }
+}
+
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+async function performAction(page, action, options = {}) {
+  if (action.press) return page.pressTarget(action.press, options)
+  if (action.key) return page.press(action.key)
+  if (action.type !== undefined) return page.type(action.type)
+  throw new Error(`unknown action ${JSON.stringify(action)}`)
+}
+
+async function readyHolds(page, ready) {
+  return page.evaluate(`(() => {
+    const shared = window.__probe.shared
+    const ready = ${JSON.stringify(ready)}
+    if (typeof ready === 'string')
+      return [...document.querySelectorAll(ready)].some(shared.isShown)
+    return [...document.querySelectorAll(ready.selector)].some(
+      (element) => shared.isShown(element) &&
+        element.getAttribute(ready.attribute) === ready.value,
+    )
+  })()`)
+}
+
+async function reachState(page, state, size, options = {}) {
+  const started = Date.now()
+  page.phase = `state-${state.name}-${size}`
+  try {
+    await page.load(VIEWPORTS[size], options)
+    for (const action of state.actions) await performAction(page, action)
+    const deadline = Date.now() + STATE_READY_TIMEOUT_MS
+    while (!(await readyHolds(page, state.ready))) {
+      if (Date.now() >= deadline)
+        throw new Error('ready condition did not hold')
+      await delay(STATE_READY_POLL_MS)
+    }
+    const rest = await page.call('motion.waitForRest')
+    if (!rest.rest)
+      throw new Error(
+        `no rest; moving: ${rest.moving.join(', ') || 'document scroll'}`,
+      )
+    return Date.now() - started
+  } catch (error) {
+    throw new Error(
+      `state ${state.name} at ${size}: ${error.message.split('\n')[0]}`,
+    )
+  }
+}
+
+async function sampleAction(page, action, options = {}) {
+  let id
+  let point
+  if (action.press) {
+    id = await page.pressId(action.press)
+    point = await page.pressPoint(id)
+    if (point.error) throw new Error(point.error)
+  }
+  await page.call('motion.startSample')
+  if (action.press) await page.clickElement(id, { point, settle: false })
+  else await performAction(page, action)
+  return page.call('motion.sampleMotion', options)
+}
+
+function stepContext(page, state, size, survey, reach) {
+  return {
+    state: state.name,
+    size,
+    viewport: VIEWPORTS[size],
+    survey,
+    press: (target) => page.pressTarget(target),
+    key: (name) => page.press(name),
+    type: (text) => page.type(text),
+    reach: (options) => reach(state, size, options),
+    sampleMotion: (action, options) => sampleAction(page, action, options),
+    overlapPairs: (pairs) =>
+      measureOverlapPairs(page, pairs, { state: state.name, size }),
   }
 }
 
@@ -644,9 +953,109 @@ async function motionCheck(page) {
   return { atRest, interactions }
 }
 
+function tasksForStep(discoveredStep, discovery) {
+  const names =
+    discoveredStep.states === 'all'
+      ? discovery.states.map((state) => state.name)
+      : discoveredStep.states
+  return names.flatMap((name) => {
+    const state = discovery.states.find((candidate) => candidate.name === name)
+    return discoveredStep.sizes
+      .filter((size) => state.sizes.includes(size))
+      .map((size) => ({ discoveredStep, state, size }))
+  })
+}
+
+async function runOneStep(page, task, tools) {
+  const { discoveredStep, state, size } = task
+  const label = `${discoveredStep.file} ${state.name} ${size}`
+  await tools.step(discoveredStep.gate, label, async () => {
+    await tools.reach(state, size)
+    const context = stepContext(page, state, size, tools.survey, tools.reach)
+    const result = await discoveredStep.run(page, context)
+    tools.parts[discoveredStep.gate].push({
+      step: discoveredStep.file.replace(/\.mjs$/, ''),
+      state: state.name,
+      size,
+      result: result === undefined ? null : result,
+    })
+    return result
+  })
+}
+
+async function runSteps(page, discovery, tools) {
+  for (const discoveredStep of discovery.steps) {
+    tools.parts[discoveredStep.gate] ||= []
+    const tasks = tasksForStep(discoveredStep, discovery)
+    for (const task of tasks) await runOneStep(page, task, tools)
+  }
+}
+
+function scenarioTasks(discovery) {
+  return discovery.scenarios.flatMap((scenario) => {
+    const state = discovery.states.find(
+      (candidate) => candidate.name === scenario.state,
+    )
+    return (scenario.sizes || state.sizes)
+      .filter((size) => state.sizes.includes(size))
+      .map((size) => ({ scenario, state, size }))
+  })
+}
+
+function validScenarioFailures(failures) {
+  return (
+    Array.isArray(failures) &&
+    failures.every(
+      (item) =>
+        item &&
+        typeof item.text === 'string' &&
+        (item.selector === undefined || typeof item.selector === 'string') &&
+        (item.reason === undefined || typeof item.reason === 'string'),
+    )
+  )
+}
+
+async function runOneScenario(page, task, tools) {
+  const { scenario, state, size } = task
+  await tools.step('G7', `scenario ${scenario.name} ${size}`, async () => {
+    await tools.reach(state, size)
+    const context = stepContext(page, state, size, tools.survey, tools.reach)
+    context.links = () => page.call('whatsappLinks')
+    const links = await context.links()
+    const failures = await scenario.expect(links, context)
+    if (!validScenarioFailures(failures))
+      throw new Error('scenario expect must return an array of failure objects')
+    tools.parts.G7.scenarios.push({
+      name: scenario.name,
+      state: state.name,
+      size,
+      failures,
+    })
+    return failures
+  })
+}
+
+async function runScenarios(page, discovery, tools) {
+  if (discovery.scenarios.length) tools.parts.G7.scenarios = []
+  for (const task of scenarioTasks(discovery))
+    await runOneScenario(page, task, tools)
+}
+
+async function reachRemainingStates(discovery, reach, attemptedReaches) {
+  for (const state of discovery.states)
+    for (const size of state.sizes) {
+      if (attemptedReaches.has(`${state.name}|${size}`)) continue
+      try {
+        await reach(state, size)
+      } catch {
+        // The state entry records the failure; gateOutcome reports it.
+      }
+    }
+}
+
 // ---------- run ----------
 
-async function run(targetUrl, outDir) {
+async function run(targetUrl, outDir, discovery) {
   const shotsDir = path.join(outDir, 'shots')
   await mkdir(shotsDir, { recursive: true })
   const log = { console: [], requests: [], answeredTiles: [], probeNotes: [] }
@@ -658,9 +1067,32 @@ async function run(targetUrl, outDir) {
     parts: {},
     errors: {},
     screenshots: [],
+    states: [],
     log,
   }
   const parts = data.parts
+  const stateResults = new Map()
+  const attemptedReaches = new Set()
+  let page
+  const reach = async (state, size, options = {}) => {
+    const key = `${state.name}|${size}`
+    attemptedReaches.add(key)
+    const started = Date.now()
+    try {
+      const ms = await reachState(page, state, size, options)
+      if (stateResults.get(key)?.reached === false) return
+      stateResults.set(key, { state: state.name, size, reached: true, ms })
+    } catch (error) {
+      stateResults.set(key, {
+        state: state.name,
+        size,
+        reached: false,
+        ms: Date.now() - started,
+        error: error.message,
+      })
+      throw error
+    }
+  }
   const step = async (gate, label, fn) => {
     try {
       return await fn()
@@ -674,8 +1106,8 @@ async function run(targetUrl, outDir) {
   const browser = await launchChrome()
   data.chrome = browser.version
   try {
-    const page = new Page(browser.session, targetUrl, log)
-    await page.init()
+    page = new Page(browser.session, targetUrl, log)
+    await page.init(discovery.inpage)
 
     // 1280×800: screenshots, static checks, contact sweep, keyboard, lightbox, tiles, form
     const desktop = VIEWPORTS[1280]
@@ -850,6 +1282,14 @@ async function run(targetUrl, outDir) {
     await page.load(desktop, { reducedMotion: true })
     parts.G10 = await step('G10', 'reduced motion', () => motionCheck(page))
 
+    // Discovered steps and G7 scenarios run after the built-in motion phase;
+    // map activation stays last so no later load can meet a stray tile.
+    const tools = { parts, survey: data.survey, reach, step }
+    await runSteps(page, discovery, tools)
+    await runScenarios(page, discovery, tools)
+    await reachRemainingStates(discovery, reach, attemptedReaches)
+    data.states = [...stateResults.values()]
+
     // Map activation at 1280, last (see mapActivation)
     page.phase = '1280-map'
     await page.load(desktop)
@@ -885,8 +1325,9 @@ async function main() {
     process.exit(2)
   }
   const outDir = path.resolve(outArg)
-  const data = await run(targetUrl.href, outDir)
-  const result = finalise(data)
+  const discovery = await discover()
+  const data = await run(targetUrl.href, outDir, discovery)
+  const result = finalise(data, discovery.gates)
   await writeFile(
     path.join(outDir, 'probe.json'),
     JSON.stringify(result, null, 2),
@@ -905,6 +1346,8 @@ async function main() {
       parts.push(`unknown: ${outcome.unknown.join(', ')}`)
     if (outcome.screenshots.length)
       parts.push(`screenshots: ${outcome.screenshots.join('; ')}`)
+    if (outcome.states.length)
+      parts.push(`states: ${outcome.states.join('; ')}`)
     if (incomplete.length)
       parts.push(`incomplete page: ${incomplete.join('; ')}`)
     console.error(`Design gate FAILED (${parts.join('; ')})`)
@@ -915,7 +1358,13 @@ async function main() {
   )
 }
 
-main().catch((error) => {
-  console.error(error.stack || error.message)
-  process.exit(1)
-})
+// Runs only as a script, so tests can import discovery without launching Chrome.
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
+  main().catch((error) => {
+    console.error(error.stack || error.message)
+    process.exit(1)
+  })
+}
