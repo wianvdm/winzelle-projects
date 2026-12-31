@@ -23,7 +23,7 @@ const WHATSAPP_HOST_PATH = 'wa.me/27828781557'
 const PHONE_ACTION_MIN_HEIGHT = 48
 const PHONE_VIEWPORT = '390'
 const NON_TEXT_MIN = 3
-const INSTANT_MS = 1
+export const INSTANT_MS = 1
 const OPENING_WHATSAPP_MAX_STOP = 3
 const STOP_WORDS = new Set([
   'and',
@@ -572,7 +572,7 @@ function g5(parts, survey) {
 // Cascade-order check (#115 review): a later padding shorthand once beat the
 // footer base row's vertical padding in closing.css, leaving a 24px row no
 // source-text test caught. Padded, the row is over 40px wherever the footer
-// sits four across.
+// has three ruled cells.
 const FOOTER_BASE_ROW = '.wz-ft-base .wz-ft-base-row'
 const FOOTER_BASE_ROW_MIN_PX = 40
 const FOOTER_FOUR_ACROSS_MIN_WIDTH = 1200
@@ -730,6 +730,13 @@ function g7(parts) {
       {},
     ),
   ).filter(([, count]) => count > 1)
+  const scenarios = data.scenarios || []
+  for (const scenario of scenarios)
+    for (const item of scenario.failures)
+      fails.push({
+        ...item,
+        text: `${scenario.name} (${scenario.state}, ${scenario.size}): ${item.text}`,
+      })
   return {
     status: verdict(fails, manual),
     summary: `${data.links.length} WhatsApp links, ${data.links.filter((link) => link.status === 'pass').length} open ${WHATSAPP_HOST_PATH} in a new tab with a message; tiles naming their trade: ${tileResults.filter((tile) => tile.ok).length}/${tileResults.length}; lightbox names photo: ${lightbox ? lightbox.namesPhoto : 'n/a'}`,
@@ -749,6 +756,16 @@ function g7(parts) {
       })),
       tiles: tileResults,
       lightbox,
+      ...(scenarios.length
+        ? {
+            scenarios: scenarios.map((scenario) => ({
+              name: scenario.name,
+              state: scenario.state,
+              size: scenario.size,
+              failures: scenario.failures.length,
+            })),
+          }
+        : {}),
     },
     failures: fails,
     manual,
@@ -1222,13 +1239,24 @@ export function gateOutcome(result) {
       (viewport) => `no screenshot set for ${viewport}`,
     ),
   ]
+  const states = (result.states || [])
+    .filter((entry) => !entry.reached)
+    .map(
+      (entry) =>
+        `state ${entry.state} at ${entry.size}: ${entry.error || 'not reached'}`,
+    )
   return {
-    ok: failed.length === 0 && unknown.length === 0 && screenshots.length === 0,
+    ok:
+      failed.length === 0 &&
+      unknown.length === 0 &&
+      screenshots.length === 0 &&
+      states.length === 0,
     failed,
     unknown,
     skipped: byStatus('skipped'),
     manual: byStatus('manual'),
     screenshots,
+    states,
   }
 }
 
@@ -1257,7 +1285,7 @@ function missingSections(survey) {
     .map(([section]) => `section ${section}: missing`)
 }
 
-export function finalise(data) {
+export function finalise(data, modules = []) {
   const { parts, errors, log, survey } = data
   const gates = {
     G1: g1(parts, survey),
@@ -1273,6 +1301,13 @@ export function finalise(data) {
     G11: g11(log, parts.map, survey),
     G12: g12(parts, survey),
   }
+  for (const module of modules)
+    if (parts[module.id] !== undefined)
+      gates[module.id] = {
+        ...module.verdict(parts, survey),
+        title: module.title,
+      }
+  const discovered = new Set(modules.map((module) => module.id))
   // A missing shell (no main or h1 at survey time) means another page
   // rendered or the survey ran before React committed. A skip then measured
   // nothing, so every skipped gate becomes unknown and fails the run.
@@ -1284,7 +1319,7 @@ export function finalise(data) {
     }
   for (const [id, gate] of Object.entries(gates)) {
     gate.id = id
-    gate.title = TITLES[id]
+    gate.title = TITLES[id] || gate.title
     gate.failures ||= []
     gate.manual ||= []
     const tabWalkErrors = (errors.G3 || []).filter((message) =>
@@ -1294,7 +1329,10 @@ export function finalise(data) {
       ...(errors[id] || []),
       ...(id === 'G4' ? tabWalkErrors : []),
     ]
-    if (gateErrors.length && gate.status !== 'skipped') {
+    if (
+      gateErrors.length &&
+      (gate.status !== 'skipped' || discovered.has(id))
+    ) {
       gate.probeErrors = gateErrors
       if (gate.status !== 'fail') {
         gate.status = 'unknown'
@@ -1324,5 +1362,6 @@ export function finalise(data) {
     screenshots: data.screenshots,
     probeErrors: errors,
     probeNotes: log.probeNotes,
+    states: data.states || [],
   }
 }

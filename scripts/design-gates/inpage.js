@@ -1266,7 +1266,7 @@
       .map((el) => ({ ...describe(el), name: nameOf(el) }))
   }
   function findFilters() {
-    let tags = [...document.querySelectorAll('.wz-tag')]
+    let tags = [...document.querySelectorAll('#wz-work .wz-tag')]
     if (!tags.length) {
       const section = sectionByHeading(/our work/i)
       tags = section
@@ -2184,7 +2184,32 @@
     }
   }
 
+  function extend(name, functions) {
+    if (window.__probe[name] !== undefined)
+      throw new Error(`window.__probe.${name} is already defined`)
+    window.__probe[name] = functions
+  }
+
   window.__probe = {
+    extend,
+    shared: {
+      isShown,
+      selectorOf,
+      nameOf,
+      describe,
+      idOf,
+      clean,
+      round,
+      frame,
+      settle,
+      isFixed,
+      fixedContext,
+      opacityChain,
+      parseColour,
+      blend,
+      contrast,
+      hex,
+    },
     ready,
     pageSize,
     scrollToY,
