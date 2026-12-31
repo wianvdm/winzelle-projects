@@ -502,3 +502,20 @@ describe('checkForm', () => {
     expect(checkForm({ ...values, email }).email).toBe(error)
   })
 })
+
+describe('form.css', () => {
+  const css = readFileSync(
+    resolve(process.cwd(), 'src/next/sections/form.css'),
+    'utf8',
+  )
+
+  it('starts the form below the map print and keeps a short note measure', () => {
+    expect(css).toMatch(/\.wz-form \{[^}]*\smargin: 14px 0 0 250px;/)
+    expect(css).toMatch(/\.wz-form-privacy \{\s+max-width: 33em;/)
+  })
+
+  it('makes the failed phone link a 48px target below 1100px', () => {
+    const narrow = css.slice(css.indexOf('@media (max-width: 1099px)'))
+    expect(narrow).toMatch(/\.wz-form-status a \{[^}]*\smin-height: 48px;/)
+  })
+})
