@@ -27,3 +27,13 @@ Third-party code in the contact map:
   adapts rules from its `dist/leaflet.css`. Copyright 2010-2023 Volodymyr
   Agafonkin and 2010-2011 CloudMade, licensed under the BSD 2-Clause License
   (full text at the top of `src/next/map/map.css`, kept in the built styles).
+
+Map data in the contact map (`src/content/next/map-data.ts`):
+
+- The drawn map is an extract of OpenStreetMap data, © OpenStreetMap
+  contributors, available under the Open Database License (ODbL) 1.0
+  (https://opendatacommons.org/licenses/odbl/1-0/; see
+  https://www.openstreetmap.org/copyright). The extract is available on request
+  (info@winzelle.co.za).
+- Suburb edges: Statistics South Africa, Census 2011 sub-place boundaries (copy
+  from UCT Libraries), simplified by Winzelle.

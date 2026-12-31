@@ -4,17 +4,25 @@
 declare module 'leaflet/dist/leaflet-src.esm.js' {
   export type LatLngTuple = [number, number]
   export type PointTuple = [number, number]
-  export type BoundsTuple = [LatLngTuple, LatLngTuple]
 
   export class LatLng {
-    lat: number
-    lng: number
+    constructor(latitude: number, longitude: number)
+    /** Metres over the earth's surface. */
+    distanceTo(other: LatLngTuple): number
+    /** A box with sides of this many metres round the point. */
+    toBounds(sizeInMetres: number): LatLngBounds
+  }
+
+  export class LatLngBounds {
+    constructor(corner: LatLngTuple, oppositeCorner: LatLngTuple)
+    constructor(points: LatLngTuple[])
+    pad(bufferRatio: number): LatLngBounds
+    getNorth(): number
   }
 
   export class Point {
     x: number
     y: number
-    subtract(other: Point | PointTuple): Point
   }
 
   export interface MapOptions {
@@ -22,10 +30,14 @@ declare module 'leaflet/dist/leaflet-src.esm.js' {
     zoomControl?: boolean
     scrollWheelZoom?: boolean
     dragging?: boolean
+    boxZoom?: boolean
+    touchZoom?: boolean
+    doubleClickZoom?: boolean
     keyboard?: boolean
+    zoomSnap?: number
     minZoom?: number
     maxZoom?: number
-    maxBounds?: BoundsTuple
+    maxBounds?: LatLngBounds
     maxBoundsViscosity?: number
     zoomAnimation?: boolean
     fadeAnimation?: boolean
@@ -38,34 +50,48 @@ declare module 'leaflet/dist/leaflet-src.esm.js' {
     duration?: number
   }
 
-  export interface ZoomOptions {
-    animate?: boolean
+  export interface FitOptions extends PanOptions {
+    maxZoom?: number
+    paddingTopLeft?: PointTuple
+    paddingBottomRight?: PointTuple
   }
 
-  export class Map {
+  export class Handler {
+    enable(): this
+    disable(): this
+  }
+
+  export class Evented {
+    on(types: string, listener: () => void): this
+    fire(type: string, data?: object): this
+  }
+
+  export class Map extends Evented {
     constructor(element: HTMLElement, options?: MapOptions)
-    setView(center: LatLng | LatLngTuple, zoom: number): this
+    dragging: Handler
+    boxZoom: Handler
+    touchZoom: Handler
+    doubleClickZoom: Handler
+    keyboard: Handler
+    setView(center: LatLngTuple, zoom: number, options?: PanOptions): this
+    fitBounds(bounds: LatLngBounds, options?: FitOptions): this
+    flyToBounds(bounds: LatLngBounds, options?: FitOptions): this
+    invalidateSize(options: { animate: boolean }): this
     panBy(offset: Point | PointTuple, options?: PanOptions): this
-    setZoom(zoom: number, options?: ZoomOptions): this
-    setZoomAround(
-      latlng: LatLng | LatLngTuple,
-      zoom: number,
-      options?: ZoomOptions,
-    ): this
-    getZoom(): number | undefined
-    getMinZoom(): number
-    getMaxZoom(): number
-    project(latlng: LatLng | LatLngTuple, zoom: number): Point
-    unproject(point: Point | PointTuple, zoom: number): LatLng
-    latLngToContainerPoint(latlng: LatLng | LatLngTuple): Point
-    getSize(): Point
+    getZoom(): number
+    latLngToContainerPoint(latlng: LatLngTuple): Point
+    removeLayer(layer: Layer): this
     remove(): this
+  }
+
+  export class Layer extends Evented {
+    addTo(map: Map): this
   }
 
   export interface TileLayerOptions {
     minZoom?: number
     maxZoom?: number
-    bounds?: BoundsTuple
+    bounds?: LatLngBounds
   }
 
   export interface TileRecord {
@@ -73,12 +99,10 @@ declare module 'leaflet/dist/leaflet-src.esm.js' {
     coords: { x: number; y: number; z: number }
   }
 
-  export class GridLayer {
+  export class GridLayer extends Layer {
     _tiles: Record<string, TileRecord>
     _tileZoom: number
     _removeTile(key: string): void
-    fire(type: string, data?: object): this
-    addTo(map: Map): this
   }
 
   export class TileLayer extends GridLayer {
@@ -86,9 +110,38 @@ declare module 'leaflet/dist/leaflet-src.esm.js' {
     _abortLoading(): void
   }
 
+  export interface PathOptions {
+    className?: string
+    stroke?: boolean
+    color?: string
+    weight?: number
+    opacity?: number
+    lineCap?: 'round'
+    lineJoin?: 'round'
+    fill?: boolean
+    fillColor?: string
+    fillOpacity?: number
+    interactive?: boolean
+  }
+
+  export class Polyline extends Layer {
+    /** One line, or several drawn as one path. */
+    constructor(latlngs: LatLngTuple[] | LatLngTuple[][], options?: PathOptions)
+    getBounds(): LatLngBounds
+  }
+
+  export class Polygon extends Polyline {}
+
+  export class Circle extends Layer {
+    /** The radius is in metres. */
+    constructor(latlng: LatLngTuple, options: PathOptions & { radius: number })
+  }
+
   export interface DivIconOptions {
     className?: string
-    iconSize?: PointTuple
+    html?: string
+    /** null leaves the size to CSS. */
+    iconSize?: PointTuple | null
     iconAnchor?: PointTuple
   }
 
@@ -100,18 +153,20 @@ declare module 'leaflet/dist/leaflet-src.esm.js' {
     icon?: DivIcon
     keyboard?: boolean
     interactive?: boolean
+    riseOnHover?: boolean
+    zIndexOffset?: number
   }
 
-  export class Marker {
+  export class Marker extends Layer {
     constructor(latlng: LatLngTuple, options?: MarkerOptions)
-    addTo(map: Map): this
     getElement(): HTMLElement | undefined
+    setZIndexOffset(offset: number): this
   }
 
   export const Control: {
     Zoom: new (options?: {
       position?: 'topleft' | 'topright' | 'bottomleft' | 'bottomright'
-    }) => { addTo(map: Map): unknown }
+    }) => { addTo(map: Map): unknown; remove(): unknown }
   }
 
   export const DomEvent: {

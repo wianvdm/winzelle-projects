@@ -8,9 +8,26 @@ import { finalise, gateOutcome, REFLOW_WIDTHS } from '../gates.mjs'
 import { discover } from '../probe.mjs'
 
 const SIZES = [1280, 1440, 390]
-const G5_STATES = ['film-pulled', 'job-note-open', 'slip-chosen']
+// Each gate's states as its table has them; map-key-expanded is a phone state.
+const G4_STATES = ['film-pulled', 'map-business']
+const G5_STATES = [
+  'film-pulled',
+  'job-note-open',
+  'map-suburb',
+  'map-business',
+  'map-key-expanded',
+  'slip-chosen',
+]
 const G10_STATES = [...G5_STATES, 'site-note-open']
-const G6_STATES = ['job-note-open', 'site-note-open', 'long-suburb']
+const G6_STATES = [
+  'job-note-open',
+  'map-suburb',
+  'map-business',
+  'site-note-open',
+  'long-suburb',
+]
+const SIZES_BY_STATE: Record<string, number[]> = { 'map-key-expanded': [390] }
+const sizesOf = (state: string) => SIZES_BY_STATE[state] ?? SIZES
 
 const stop = (status = 'pass') => ({
   selector: '.wz-film-tab',
@@ -55,7 +72,7 @@ interface GateCase extends GateRun {
 const CASES: GateCase[] = [
   {
     id: 'G4',
-    states: ['film-pulled'],
+    states: G4_STATES,
     own: { G3: { stops: [stop()] } },
     good: { stops: [stop(), stop()] },
     bad: { stops: [stop(), stop('fail')] },
@@ -97,9 +114,10 @@ const measured = (result: unknown, sizes = SIZES, state = 'film-pulled') =>
   sizes.map((size) => entry(size, result, state))
 
 const measuredIn = (states: string[], result: unknown) =>
-  states.flatMap((state) => measured(result, SIZES, state))
+  states.flatMap((state) => measured(result, sizesOf(state), state))
 
-const labels = (state: string) => SIZES.map((size) => `${state} at ${size}`)
+const labels = (state: string) =>
+  sizesOf(state).map((size) => `${state} at ${size}`)
 
 function run({ id, own }: GateRun, bySize?: unknown[]) {
   const parts: Record<string, unknown> = { ...own }
@@ -150,10 +168,14 @@ describe.each(TARGETS)('$id in the state $state', (gateCase) => {
     ...entries,
   ]
   const at = (size: number, result: unknown) => entry(size, result, state)
-  const sized = (sizes = SIZES) => measured(good, sizes, state)
+  const sized = (sizes: number[]) => measured(good, sizes, state)
   const all = measuredIn(states, good)
+  const own = sizesOf(state)
+  // Every state has a phone size, so that is the one spoilt or left out.
+  const phone = 390
+  const computers = own.filter((size) => size !== phone)
 
-  it('passes with good entries at three sizes', () => {
+  it('passes with good entries at every size', () => {
     const { gate } = run(gateCase, all)
     expect(gate.failures).toEqual([])
     expect(gate.status).toBe('pass')
@@ -174,10 +196,10 @@ describe.each(TARGETS)('$id in the state $state', (gateCase) => {
     ])
   })
 
-  const beside = (result: unknown) => [...sized(), at(390, result)]
+  const beside = (result: unknown) => [...sized(own), at(phone, result)]
   const unmeasured: [string, unknown[]][] = [
-    ['a size is missing', sized([1280, 1440])],
-    ['a result is null', [...sized([1280, 1440]), at(390, null)]],
+    ['a size is missing', sized(computers)],
+    ['a result is null', [...sized(computers), at(phone, null)]],
     ['a null result sits beside a good one', beside(null)],
     ...empty.map((result, index): [string, unknown[]] => [
       `empty result ${index} sits beside a good one`,
@@ -203,9 +225,10 @@ describe.each(TARGETS)('$id in the state $state', (gateCase) => {
   })
 
   it('stays fail when another size is missing', () => {
-    const { gate } = run(gateCase, [at(1440, bad)])
+    const only = own.at(-1)!
+    const { gate } = run(gateCase, [at(only, bad)])
     expect(gate.status).toBe('fail')
-    expect(gate.summary).toContain(`${state} at 390`)
+    expect(gate.summary).toContain('not measured: ')
   })
 })
 
@@ -214,7 +237,7 @@ describe('what else the state entries must keep', () => {
 
   it('names the state on a G4 manual item', () => {
     const bySize = [
-      ...measured(g4.good),
+      ...measuredIn(G4_STATES, g4.good),
       entry(390, { stops: [stop('manual')] }),
     ]
     const { gate } = run(g4, bySize)
@@ -289,22 +312,15 @@ const wholeField = { value: SUBURB, scrollWidth: 240, clientWidth: 240 }
 
 // What a shipped step reads from a page that kept its state and from one that
 // lost it, and how it refuses the second.
-const notePage = {
+const openPage = {
   kept: true,
   lost: false,
-  refusal: 'the note is not open at width 1280',
+  refusal: 'is not open at width 1280',
 }
-const SHIPPED_PAGES: Record<
-  string,
-  { kept: unknown; lost: unknown; refusal: string }
-> = {
-  'job-note-open': notePage,
-  'site-note-open': notePage,
-  'long-suburb': {
-    kept: wholeField,
-    lost: { ...wholeField, value: '' },
-    refusal: 'the suburb field does not hold the text at width 1280',
-  },
+const suburbPage = {
+  kept: wholeField,
+  lost: { ...wholeField, value: '' },
+  refusal: 'the suburb field does not hold the text at width 1280',
 }
 
 // A page that only answers what a step asks, to hold its widths to the
@@ -325,7 +341,7 @@ async function runShippedStep(state: string, read: (width: number) => unknown) {
         name === 'reflow' ? inPage(width) : { rest: true, moving: [] },
       evaluate: async () => read(width),
     }
-    const result = await step.run(page, { size })
+    const result = await step.run(page, { size, state })
     bySize.push(entry(size, result, state))
   }
   return bySize
@@ -335,7 +351,7 @@ describe.each(G6_STATES)('G6 in the state %s', (state) => {
   const reflowEntry = (size: number, result: unknown) =>
     entry(size, result, state)
   const reflowed = (sizes = SIZES) => reflowedIn(state, sizes)
-  // The target state as given; every other state fully good.
+  // The target state as given; the other states fully good.
   const withOther = (entries: unknown[]) => [
     ...G6_STATES.filter((other) => other !== state).flatMap((other) =>
       reflowedIn(other),
@@ -478,7 +494,8 @@ describe.each(G6_STATES)('G6 in the state %s', (state) => {
     expect(gate.summary).toContain(`${state} at width 1920`)
   })
 
-  const { kept, lost, refusal } = SHIPPED_PAGES[state]!
+  const { kept, lost, refusal } =
+    state === 'long-suburb' ? suburbPage : openPage
 
   it('gets every reflow width from the shipped step', async () => {
     const shipped = await runShippedStep(state, () => kept)
@@ -486,7 +503,7 @@ describe.each(G6_STATES)('G6 in the state %s', (state) => {
     expect(gate.status).toBe('pass')
   })
 
-  it('refuses to measure a state that came undone', async () => {
+  it('refuses to measure a state that closed', async () => {
     await expect(runShippedStep(state, () => lost)).rejects.toThrow(refusal)
   })
 })
@@ -550,70 +567,140 @@ describe('steps for G4, G5, G6 and G10', () => {
     )
   })
 
-  it.each(['G4', 'G5', 'G10'])(
-    'ships the %s step for film-pulled at three sizes',
-    async (gate) => {
+  // Which state steps each gate ships, one row per step file.
+  const SHIPPED_STEPS: [string, string][] = [
+    ['G4', 'film-pulled'],
+    ['G5', 'film-pulled'],
+    ['G10', 'film-pulled'],
+    ['G5', 'job-note-open'],
+    ['G6', 'job-note-open'],
+    ['G10', 'job-note-open'],
+    ['G4', 'map-business'],
+    ['G5', 'map-suburb'],
+    ['G5', 'map-business'],
+    ['G5', 'map-key-expanded'],
+    ['G6', 'map-suburb'],
+    ['G6', 'map-business'],
+    ['G10', 'map-suburb'],
+    ['G10', 'map-business'],
+    ['G10', 'map-key-expanded'],
+    ['G5', 'slip-chosen'],
+    ['G10', 'slip-chosen'],
+    ['G6', 'site-note-open'],
+    ['G10', 'site-note-open'],
+    ['G6', 'long-suburb'],
+  ]
+
+  it.each(SHIPPED_STEPS)(
+    'ships the %s step for %s at its sizes',
+    async (gate, state) => {
       const found = await discover()
       expect(found.steps).toContainEqual(
         expect.objectContaining({
           gate,
-          sizes: SIZES,
-          states: ['film-pulled'],
+          sizes: sizesOf(state),
+          states: [state],
         }),
       )
     },
   )
+})
 
-  it.each(['G5', 'G10'])(
-    'ships the %s step for slip-chosen at three sizes',
-    async (gate) => {
-      const found = await discover()
-      expect(found.steps).toContainEqual(
-        expect.objectContaining({
-          gate,
-          sizes: SIZES,
-          states: ['slip-chosen'],
-        }),
-      )
-    },
-  )
+// The map moves by script, which the verdict cannot see: the G10 map steps
+// read where a dot is in each frame and judge the jump themselves.
+describe("G10's map steps", () => {
+  const BAY = [400, 200]
+  const AWAY = [100, 260]
+  const jump = (before: number[], goal: number[]) => ({
+    before,
+    after: [goal, goal, goal],
+  })
+  // Charlo, Back, the business entry, Escape.
+  const JUMPS = [
+    jump(AWAY, [300, 100]),
+    jump([300, 100], BAY),
+    jump(BAY, AWAY),
+    jump(AWAY, BAY),
+  ]
 
-  it('ships the G6 step for long-suburb at three sizes', async () => {
-    const found = await discover()
-    expect(found.steps).toContainEqual(
-      expect.objectContaining({
-        gate: 'G6',
-        sizes: SIZES,
-        states: ['long-suburb'],
-      }),
+  async function runMapStep(traces = JUMPS, landingX = 500) {
+    const { steps } = await discover()
+    const step = steps.find(
+      (found: { file: string }) => found.file === 'g10-map-suburb.mjs',
+    )
+    const readings = [...traces]
+    // Each act asks first whether there is anything to change, then whether
+    // it worked.
+    let asked = 0
+    const page = {
+      call: async (name: string) =>
+        name === 'motionAtRest'
+          ? atRest
+          : { events: [], animations: [], scrollSteps: [0] },
+      evaluate: async (expression: string) => {
+        if (expression.includes('delete window.__g10Map'))
+          return readings.shift()
+        if (expression.includes('window.__g10Map')) return undefined
+        if (expression.includes('clientWidth'))
+          return { x: landingX, width: 1000 }
+        return asked++ % 2 === 1
+      },
+      pressId: async () => 1,
+      pressPoint: async () => ({ x: 0, y: 0 }),
+      click: async () => {},
+      press: async () => {},
+    }
+    return step.run(page, { reach: async () => {} })
+  }
+
+  const withSecond = (trace: object) =>
+    JUMPS.map((other, index) => (index === 1 ? trace : other)) as typeof JUMPS
+
+  it('passes presses that each jump once', async () => {
+    const result = await runMapStep()
+    expect(result.interactions).toHaveLength(4)
+    expect(result.interactions[1]).toMatchObject({
+      name: 'Back to the whole Bay',
+      from: [300, 100],
+      to: BAY,
+    })
+  })
+
+  it.each([
+    [
+      'the map flies',
+      { before: [300, 100], after: [[350, 150], BAY] },
+      'Back to the whole Bay moved the map in steps',
+    ],
+    [
+      'the map stays',
+      jump(BAY, BAY),
+      'Back to the whole Bay did not move the map',
+    ],
+    [
+      'no frame followed the press',
+      { before: BAY, after: [] },
+      'Back to the whole Bay did not move the map',
+    ],
+    [
+      'the jump comes late',
+      { before: AWAY, after: [AWAY, AWAY, AWAY, BAY] },
+      'Back to the whole Bay moved the map only after 3 frames',
+    ],
+  ])('throws when %s', async (_case, trace, message) => {
+    await expect(runMapStep(withSecond(trace))).rejects.toThrow(message)
+  })
+
+  it('throws when two ways back end apart', async () => {
+    const apart = [...JUMPS.slice(0, 3), jump(AWAY, [420, 200])]
+    await expect(runMapStep(apart)).rejects.toThrow(
+      'Escape back to the whole Bay left the Bay view at 420, 200, not at 400, 200',
     )
   })
 
-  it.each(['G5', 'G6', 'G10'])(
-    'ships the %s step for job-note-open at three sizes',
-    async (gate) => {
-      const found = await discover()
-      expect(found.steps).toContainEqual(
-        expect.objectContaining({
-          gate,
-          sizes: SIZES,
-          states: ['job-note-open'],
-        }),
-      )
-    },
-  )
-
-  it.each(['G6', 'G10'])(
-    'ships the %s step for site-note-open at three sizes',
-    async (gate) => {
-      const found = await discover()
-      expect(found.steps).toContainEqual(
-        expect.objectContaining({
-          gate,
-          sizes: SIZES,
-          states: ['site-note-open'],
-        }),
-      )
-    },
-  )
+  it('throws when a press lands off the middle', async () => {
+    await expect(runMapStep(JUMPS, 620)).rejects.toThrow(
+      'press Charlo landed .wz-map-spot[data-suburb="Charlo"] at x 620 of 1000',
+    )
+  })
 })
