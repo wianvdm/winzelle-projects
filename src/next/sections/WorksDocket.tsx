@@ -14,14 +14,16 @@ const SUBURB_ID = 'wz-docket-suburb'
 const SUBURB_HINT_ID = 'wz-docket-suburb-hint'
 const TRAY_HEADING_HREF = '#wz-what-title'
 const SUBURB_MAX_LENGTH = 48
-const TRAILING_HIGH_SURROGATE = /[\uD800-\uDBFF]$/
+// Under the u flag a whole pair is one code point, so only halves match.
+const LONE_SURROGATE = /\p{Surrogate}/gu
 
 /**
  * maxLength does not bind a value set by script. A cut through an emoji leaves
- * half a surrogate pair, on which encodeURIComponent throws.
+ * half a surrogate pair, a value can arrive with one already, and
+ * encodeURIComponent throws on either.
  */
 function cappedSuburb(typed: string): string {
-  return typed.slice(0, SUBURB_MAX_LENGTH).replace(TRAILING_HIGH_SURROGATE, '')
+  return typed.slice(0, SUBURB_MAX_LENGTH).replace(LONE_SURROGATE, '')
 }
 
 /** The chosen job in words, or null while nothing is picked. */

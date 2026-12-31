@@ -207,6 +207,28 @@ describe('Works docket', () => {
     expect(field().value).toBe(whole)
   })
 
+  const LONE_SURROGATES = [
+    ['high', '\uD83D'],
+    ['low', '\uDE00'],
+  ].flatMap(([half, surrogate]) => [
+    [half, 'at the start', `${surrogate}Walmer`],
+    [half, 'in the middle', `Wal${surrogate}mer`],
+    [half, 'at the end', `Walmer${surrogate}`],
+  ])
+
+  it.each(LONE_SURROGATES)(
+    'drops a lone %s surrogate %s',
+    (_half, _place, typed) => {
+      renderBoard()
+
+      type(typed!)
+
+      expect(field().value).toBe('Walmer')
+      expect(heroMessage()).toBe(`${DEFAULT_MESSAGE}Walmer`)
+      expect(carbonText()).toBe(heroMessage())
+    },
+  )
+
   it('shows markup typed into the field as text', () => {
     renderBoard()
 
@@ -219,9 +241,7 @@ describe('Works docket', () => {
   it('has one suburb field, labelled, described and hinted', () => {
     renderBoard()
 
-    expect(
-      within(docket()).getAllByRole('textbox', { name: 'Suburb' }),
-    ).toHaveLength(1)
+    expect(screen.getAllByRole('textbox', { name: 'Suburb' })).toHaveLength(1)
     expect(field().placeholder).toBe('your suburb')
     expect(field().autocomplete).toBe('address-level2')
     const hint = document.getElementById(
