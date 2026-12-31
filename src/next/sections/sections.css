@@ -531,7 +531,7 @@
   }
 }
 
-/* The lettered name drops a size so it keeps one line in the tight bar. */
+/* The lettered name drops a size, to fit beside the two buttons. */
 @media (max-width: 600px) {
   .wz-sticky-name {
     font-size: var(--text-wz-1);
