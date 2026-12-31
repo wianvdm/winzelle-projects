@@ -197,10 +197,6 @@
   z-index: 1;
 }
 
-.wz-headline.wz-pin::before {
-  left: 64px;
-}
-
 .wz-title {
   margin: 0;
   font: 600 var(--text-wz-h1) / 1.01 var(--font-wz-serif);
