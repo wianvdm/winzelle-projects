@@ -51,9 +51,13 @@ html:has(.wz-home) {
 }
 
 /* Depth only ever darkens the field, so sheets keep their contrast against
-   it: a corner falloff away from the top-left light and a slow diagonal. */
+   it: a corner falloff away from the top-left light, a slow diagonal and a
+   flat veil that keeps print paper clear of the board. */
 .wz-page,
 .wz-home {
+  --wz-light-corner: 0.1;
+  --wz-light-diagonal: 0.05;
+  --wz-light-base: 0.035;
   min-height: 100vh;
   color: var(--color-wz-navy);
   font: 400 var(--text-wz-body) / 1.6 var(--font-wz-serif);
@@ -62,23 +66,28 @@ html:has(.wz-home) {
     radial-gradient(
       ellipse at 30% 20%,
       rgba(16, 38, 58, 0) 55%,
-      rgba(16, 38, 58, 0.1) 100%
+      rgba(16, 38, 58, var(--wz-light-corner)) 100%
     ),
     linear-gradient(
       135deg,
       rgba(255, 255, 255, 0) 0%,
-      rgba(20, 44, 66, 0.05) 100%
+      rgba(20, 44, 66, var(--wz-light-diagonal)) 100%
+    ),
+    linear-gradient(
+      rgba(16, 38, 58, var(--wz-light-base)),
+      rgba(16, 38, 58, var(--wz-light-base))
     );
   -webkit-font-smoothing: antialiased;
 }
 
 .wz-page {
+  --wz-light-base: 0;
   padding: 64px 24px;
 }
 
 .wz-home {
   --shadow-wz-pin: 2px 4px 3px -0.5px rgba(16, 38, 58, 0.32);
-  background-attachment: fixed, fixed;
+  background-attachment: fixed;
 }
 
 .wz-shell-title {
