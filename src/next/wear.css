@@ -1,0 +1,234 @@
+/* Signs of use on the board: old pinholes, two unfaded patches where a card
+   hung, a chip, a dent and a paint sliver. Background layers on the sections,
+   so they scroll with the page and paint under every sheet. Every layer only
+   darkens.
+   x is calc(50% + D) from the section's centre, so a mark tracks the centred
+   column; y is px from the section's top. Each mark keeps 28px from sheet,
+   print and note edges and from the pins (phone gutter pinholes: from the pins
+   only), first screens carry pinholes only and no screen holds more than two
+   non-pinhole marks. */
+.wz-home {
+  --wz-wear-hole-core: 0.34;
+  --wz-wear-hole-halo: 0.08;
+  --wz-wear-patch-alpha: 0.055;
+  --wz-wear-hole: radial-gradient(
+    circle closest-side,
+    rgba(16, 38, 58, var(--wz-wear-hole-core)) 0 32%,
+    rgba(16, 38, 58, var(--wz-wear-hole-halo)) 52%,
+    rgba(16, 38, 58, 0) 100%
+  );
+  --wz-wear-patch: linear-gradient(
+    rgba(16, 38, 58, var(--wz-wear-patch-alpha)),
+    rgba(16, 38, 58, var(--wz-wear-patch-alpha))
+  );
+  /* Files, not data: URIs, which the Content-Security-Policy refuses. */
+  --wz-wear-chip: url('/board/wear-chip.svg');
+  --wz-wear-dent: url('/board/wear-dent.svg');
+  --wz-wear-sliver: url('/board/wear-sliver.svg');
+}
+
+.wz-home > main > section {
+  background-repeat: no-repeat;
+}
+
+@media (min-width: 1100px) {
+  /* A portrait patch in the left margin and a landscape one above the
+     sign-off, each with the two holes that held it. */
+  .wz-home > main > #wz-story {
+    background-image:
+      var(--wz-wear-hole), var(--wz-wear-hole), var(--wz-wear-hole),
+      var(--wz-wear-patch), var(--wz-wear-hole), var(--wz-wear-hole),
+      var(--wz-wear-patch), var(--wz-wear-hole), var(--wz-wear-hole),
+      var(--wz-wear-hole), var(--wz-wear-hole), var(--wz-wear-hole),
+      var(--wz-wear-hole), var(--wz-wear-hole), var(--wz-wear-hole);
+    background-size:
+      8px 8px,
+      8px 8px,
+      8px 8px,
+      56px 76px,
+      8px 8px,
+      8px 8px,
+      100px 72px,
+      8px 8px,
+      8px 8px,
+      8px 8px,
+      8px 8px,
+      8px 8px,
+      8px 8px,
+      8px 8px,
+      8px 8px;
+    background-position:
+      calc(50% - 594px) 319px,
+      calc(50% - 550px) 319px,
+      calc(50% - 547px) 323px,
+      calc(50% - 572px) 318px,
+      calc(50% + 436px) 67px,
+      calc(50% + 524px) 67px,
+      calc(50% + 480px) 66px,
+      calc(50% + 360px) 40px,
+      calc(50% + 364px) 43px,
+      calc(50% + 580px) 296px,
+      calc(50% + 582px) 300px,
+      calc(50% - 560px) 596px,
+      calc(50% - 557px) 599px,
+      calc(50% - 556px) 171px,
+      calc(50% - 552px) 173px;
+  }
+
+  /* The bare strip right of the prints: chip, sliver and dent, far enough
+     apart that no screen shows all three. */
+  .wz-home > main > #wz-work {
+    background-image:
+      var(--wz-wear-chip), var(--wz-wear-sliver), var(--wz-wear-dent),
+      var(--wz-wear-hole), var(--wz-wear-hole), var(--wz-wear-hole),
+      var(--wz-wear-hole);
+    background-size:
+      auto,
+      auto,
+      auto,
+      8px 8px,
+      8px 8px,
+      8px 8px,
+      8px 8px;
+    background-position:
+      calc(50% + 585px) 420px,
+      calc(50% + 575px) 900px,
+      calc(50% + 580px) 2250px,
+      calc(50% + 360px) 1600px,
+      calc(50% + 363px) 1604px,
+      calc(50% + 622px) 2620px,
+      calc(50% + 619px) 2624px;
+  }
+
+  /* The contact board's pin is near its top centre, so the holes keep away. */
+  .wz-home > main > #wz-contact {
+    background-image:
+      var(--wz-wear-hole), var(--wz-wear-hole), var(--wz-wear-hole),
+      var(--wz-wear-hole), var(--wz-wear-hole), var(--wz-wear-hole),
+      var(--wz-wear-hole);
+    background-size: 8px 8px;
+    background-position:
+      calc(50% - 300px) 62px,
+      calc(50% - 297px) 66px,
+      calc(50% + 250px) 44px,
+      calc(50% + 254px) 42px,
+      calc(50% + 252px) 47px,
+      calc(50% + 520px) 76px,
+      calc(50% + 523px) 80px;
+  }
+}
+
+/* The side margins grow to 128px and take the chip, sliver and dent. */
+@media (min-width: 1400px) {
+  .wz-home > main > #wz-what {
+    background-image:
+      var(--wz-wear-hole), var(--wz-wear-hole), var(--wz-wear-hole),
+      var(--wz-wear-hole);
+    background-size: 8px 8px;
+    background-position:
+      calc(50% + 660px) 296px,
+      calc(50% + 663px) 300px,
+      calc(50% - 662px) 1096px,
+      calc(50% - 659px) 1099px;
+  }
+
+  .wz-home > main > #wz-work {
+    background-image:
+      var(--wz-wear-chip), var(--wz-wear-sliver), var(--wz-wear-dent),
+      var(--wz-wear-hole), var(--wz-wear-hole), var(--wz-wear-hole),
+      var(--wz-wear-hole), var(--wz-wear-hole), var(--wz-wear-hole),
+      var(--wz-wear-hole), var(--wz-wear-hole), var(--wz-wear-hole);
+    background-size:
+      auto,
+      auto,
+      auto,
+      8px 8px,
+      8px 8px,
+      8px 8px,
+      8px 8px,
+      8px 8px,
+      8px 8px,
+      8px 8px,
+      8px 8px,
+      8px 8px;
+    background-position:
+      calc(50% + 680px) 330px,
+      calc(50% - 680px) 1000px,
+      calc(50% + 678px) 2250px,
+      calc(50% - 656px) 396px,
+      calc(50% - 653px) 400px,
+      calc(50% - 657px) 401px,
+      calc(50% + 654px) 896px,
+      calc(50% + 657px) 900px,
+      calc(50% + 660px) 2096px,
+      calc(50% + 662px) 2100px,
+      calc(50% - 660px) 2396px,
+      calc(50% - 657px) 2399px;
+  }
+}
+
+/* Pinholes in the 16px gutters and one chip. */
+@media (max-width: 1099px) {
+  .wz-home > main > #wz-what {
+    background-image:
+      var(--wz-wear-hole), var(--wz-wear-hole), var(--wz-wear-hole),
+      var(--wz-wear-hole);
+    background-size: 8px 8px;
+    background-position:
+      left 4px top 700px,
+      left 6px top 704px,
+      right 4px top 2100px,
+      right 6px top 2104px;
+  }
+
+  /* The chip sits in the bare board beside a print. The holes at y 3800 sit
+     2px further out, clear of the turned print that reaches x 13 there. */
+  .wz-home > main > #wz-work {
+    background-image:
+      var(--wz-wear-chip), var(--wz-wear-hole), var(--wz-wear-hole),
+      var(--wz-wear-hole), var(--wz-wear-hole), var(--wz-wear-hole),
+      var(--wz-wear-hole);
+    background-size:
+      auto,
+      8px 8px,
+      8px 8px,
+      8px 8px,
+      8px 8px,
+      8px 8px,
+      8px 8px;
+    background-position:
+      right 77px top 1840px,
+      left 4px top 900px,
+      left 6px top 904px,
+      right 4px top 2600px,
+      right 6px top 2604px,
+      left 2px top 3800px,
+      left 3px top 3804px;
+  }
+
+  .wz-home > main > #wz-story {
+    background-image:
+      var(--wz-wear-hole), var(--wz-wear-hole), var(--wz-wear-hole),
+      var(--wz-wear-hole);
+    background-size: 8px 8px;
+    background-position:
+      left 4px top 420px,
+      left 6px top 424px,
+      right 8px top 1000px,
+      right 5px top 1003px;
+  }
+
+  .wz-home > main > #wz-contact {
+    background-image:
+      var(--wz-wear-hole), var(--wz-wear-hole), var(--wz-wear-hole),
+      var(--wz-wear-hole), var(--wz-wear-hole), var(--wz-wear-hole);
+    background-size: 8px 8px;
+    background-position:
+      left 4px top 600px,
+      left 6px top 604px,
+      right 4px top 1700px,
+      right 6px top 1704px,
+      left 6px top 2303px,
+      left 4px top 2299px;
+  }
+}
