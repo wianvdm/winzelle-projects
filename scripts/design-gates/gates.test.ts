@@ -997,6 +997,21 @@ describe('incompleteRules (--expect-complete)', () => {
     )
   })
 
+  it.each([
+    ['no status', undefined],
+    ['a misspelled status', 'passed'],
+  ])('reports an expected gate with %s', (_name, status) => {
+    const result = wholePage()
+    result.gates['G20'] = { ...result.gates['G20']!, status: status as never }
+    expect(incompleteRules(result)).toEqual(['G20: missing'])
+  })
+
+  it('reports an expected gate whose entry is empty', () => {
+    const result = wholePage()
+    result.gates['G20'] = {} as never
+    expect(incompleteRules(result)).toEqual(['G20: missing'])
+  })
+
   it('accepts a discovered gate that is not expected', () => {
     const result = wholePage()
     result.gates['G99'] = { ...result.gates['G1']!, id: 'G99' }

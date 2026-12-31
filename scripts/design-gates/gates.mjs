@@ -1613,7 +1613,9 @@ export function gateOutcome(result) {
 // on): a missing section, a skipped gate or a pending rule then means a section
 // id is missing or renamed, not a section still to come, and a missing survey
 // proves no section is there, so each one fails the run. So does a missing
-// gate: a discovered gate whose files are removed or renamed leaves no entry.
+// gate: a discovered gate whose files are removed or renamed leaves no entry,
+// and gateOutcome ignores an entry whose status is no verdict.
+const VERDICTS = new Set(['pass', 'fail', 'manual', 'skipped', 'unknown'])
 const EXPECTED_GATE_IDS = [
   'G1',
   'G2',
@@ -1640,9 +1642,9 @@ const EXPECTED_GATE_IDS = [
 ]
 
 export function incompleteRules(result) {
-  const missingGates = EXPECTED_GATE_IDS.filter((id) => !result.gates[id]).map(
-    (id) => `${id}: missing`,
-  )
+  const missingGates = EXPECTED_GATE_IDS.filter(
+    (id) => !VERDICTS.has(result.gates[id]?.status),
+  ).map((id) => `${id}: missing`)
   const gates = Object.values(result.gates)
   const skipped = gates
     .filter((gate) => gate.status === 'skipped')
