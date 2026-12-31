@@ -1,5 +1,8 @@
 import {
   createElement,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
   useState,
   type AnimationEvent,
   type KeyboardEventHandler,
@@ -14,6 +17,8 @@ import './fold.css'
 
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)'
 const CHEVRON_PATH = 'M5 9l7 7 7-7'
+/** The keyframes' name in fold.css. */
+const REVEAL_ANIMATION = 'wz-fold-reveal'
 const HEADING_TAGS = ['h2', 'h3', 'h4', 'h5', 'h6'] as const
 
 interface FoldProps {
@@ -104,6 +109,20 @@ function useReveal(open: boolean) {
   return { revealing, end }
 }
 
+// A pending animation waits for its first paint, which is slow with a new body
+// on the page: started here, the reveal ends on time after the press.
+function startReveal(body: HTMLElement) {
+  // jsdom has no getAnimations.
+  if (typeof body.getAnimations !== 'function') return
+  const reveal = body
+    .getAnimations()
+    .find(
+      (animation) =>
+        (animation as CSSAnimation).animationName === REVEAL_ANIMATION,
+    )
+  if (reveal) reveal.startTime = document.timeline.currentTime
+}
+
 interface FoldBodyProps {
   id: string
   open: boolean
@@ -126,6 +145,11 @@ export function FoldBody({
   children,
 }: FoldBodyProps) {
   const { revealing, end } = useReveal(open)
+  const bodyRef = useRef<HTMLDivElement>(null)
+  useImperativeHandle(ref, () => bodyRef.current!, [])
+  useLayoutEffect(() => {
+    if (revealing) startReveal(bodyRef.current!)
+  }, [revealing])
   const classes = [
     'wz-fold-body',
     className,
@@ -139,7 +163,7 @@ export function FoldBody({
       id={id}
       className={classes.join(' ')}
       hidden={!open}
-      ref={ref}
+      ref={bodyRef}
       onKeyDown={onKeyDown}
       onAnimationEnd={endReveal}
     >

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import { Fold, FoldBody } from './Fold.tsx'
 
@@ -90,6 +90,47 @@ describe('Fold', () => {
     fireEvent.click(strip())
     expect(body().hidden).toBe(false)
     expect(reveals()).toBe(false)
+  })
+
+  // jsdom has neither getAnimations nor a document timeline.
+  function mockAnimations() {
+    const reveal = { animationName: 'wz-fold-reveal', startTime: null }
+    const other = { animationName: 'another', startTime: null }
+    const getAnimations = vi.fn(() => [other, reveal])
+    Object.defineProperty(HTMLElement.prototype, 'getAnimations', {
+      value: getAnimations,
+      configurable: true,
+    })
+    Object.defineProperty(document, 'timeline', {
+      value: { currentTime: 1234 },
+      configurable: true,
+    })
+    onTestFinished(() => {
+      Reflect.deleteProperty(HTMLElement.prototype, 'getAnimations')
+      Reflect.deleteProperty(document, 'timeline')
+    })
+    return { getAnimations, reveal, other }
+  }
+
+  it('times the reveal from the press, not from its first paint', () => {
+    const { getAnimations, reveal, other } = mockAnimations()
+    render(<Note />)
+    expect(getAnimations).not.toHaveBeenCalled()
+
+    fireEvent.click(strip())
+    expect(reveal.startTime).toBe(1234)
+    expect(other.startTime).toBeNull()
+
+    getAnimations.mockClear()
+    fireEvent.click(strip())
+    expect(getAnimations).not.toHaveBeenCalled()
+  })
+
+  it('leaves a body that mounts open alone', () => {
+    const { getAnimations } = mockAnimations()
+    render(<Note startsOpen />)
+
+    expect(getAnimations).not.toHaveBeenCalled()
   })
 
   it.each([1, 7])(
