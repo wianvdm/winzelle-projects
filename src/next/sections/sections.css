@@ -3,7 +3,8 @@
    lives here under each photo id. */
 
 /* ===== Sticky contact bar: appears once the opening WhatsApp action
-   scrolls away. A paper strip inset to the board grid. ===== */
+   scrolls away, at once. A paper strip inset to the board grid, lettered
+   like the footer. ===== */
 .wz-sticky {
   position: fixed;
   z-index: 40;
@@ -13,18 +14,30 @@
   background: var(--color-wz-sheet);
   border: var(--wz-ink-line);
   border-top: 0;
+  border-bottom: 3px solid var(--color-wz-navy);
   box-shadow: var(--shadow-wz-note);
   transform: translateY(-110%);
   visibility: hidden;
-  transition:
-    transform 180ms ease,
-    visibility 0s linear 180ms;
+  transition: none;
 }
 
 .wz-sticky.wz-shown {
   transform: none;
   visibility: visible;
-  transition: transform 180ms ease;
+}
+
+/* The sign-writer's double rule: the thick line is the border, the thin one
+   hangs below on a strip of the bar's own paper, so nothing shows between. */
+.wz-sticky::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: -7px;
+  left: 0;
+  height: 4px;
+  background: var(--color-wz-sheet);
+  border-bottom: 1px solid var(--color-wz-navy);
+  pointer-events: none;
 }
 
 .wz-sticky-row {
@@ -37,7 +50,8 @@
 
 .wz-sticky-name {
   flex: none;
-  font: 600 var(--text-wz-body) / 1 var(--font-wz-serif);
+  font: 500 var(--text-wz-body) / 1 var(--font-wz-voice);
+  letter-spacing: 0.08em;
 }
 
 .wz-sticky-nav {
@@ -398,6 +412,7 @@
 
   .wz-sticky-name {
     flex: 1;
+    letter-spacing: 0.04em;
   }
 
   .wz-sticky-nav,
@@ -425,26 +440,34 @@
     padding-bottom: 8px;
   }
 
+  /* A compact letterhead with no links or number: the footer's "On this page"
+     is the phone navigation. */
   .wz-header {
     position: relative;
     left: auto;
     right: auto;
     order: -1;
-    flex-wrap: wrap;
-    gap: 10px 14px;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0 12px;
     height: auto;
-    padding: 14px 0 0;
+    padding: 10px 0 8px;
+    border-bottom: var(--wz-ink-line);
   }
 
-  .wz-nav {
-    order: 3;
-    flex-wrap: wrap;
-    gap: 8px 18px;
-    width: 100%;
+  .wz-plate img {
+    width: 52px;
+    height: 52px;
   }
 
+  .wz-firm-trade {
+    margin-top: 3px;
+    line-height: 1.35;
+  }
+
+  .wz-nav,
   .wz-header-phone {
-    margin-left: 0;
+    display: none;
   }
 
   .wz-headline {
@@ -490,8 +513,7 @@
     height: auto;
   }
 
-  .wz-act-phone a,
-  .wz-header-phone {
+  .wz-act-phone a {
     display: inline-flex;
     align-items: center;
     min-height: 48px;
@@ -502,5 +524,13 @@
     text-decoration: underline;
     text-decoration-color: var(--color-wz-steel);
     text-underline-offset: 4px;
+  }
+}
+
+/* The lettered name drops a size, to fit beside the two buttons. */
+@media (max-width: 600px) {
+  .wz-sticky-name {
+    font-size: var(--text-wz-1);
+    letter-spacing: 0.02em;
   }
 }
