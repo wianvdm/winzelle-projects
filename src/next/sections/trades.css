@@ -242,8 +242,11 @@
 .wz-panel-ask-note {
   margin: 8px 0 0;
   color: var(--color-wz-steel);
+  font-family: var(--font-wz-serif);
   font-size: var(--text-wz-1);
+  font-weight: 400;
   line-height: 1.4;
+  letter-spacing: normal;
 }
 
 /* A newly picked drawing slides onto the sheet once. */

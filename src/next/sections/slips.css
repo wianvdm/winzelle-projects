@@ -76,11 +76,3 @@
 .wz-tiles-lead {
   margin: 16px 0 0;
 }
-
-/* A slip press also points Our work, further down, at the trade. Its tags snap
-   there, so the landing drawing is the one thing the press moves (G19). Only
-   while the slip keeps focus: a press on a tag itself still eases. Safari does
-   not focus a clicked button, so there the tags still ease, out of sight. */
-.wz-home:has(.wz-symptom-slip[aria-pressed='true']:focus) .wz-tag {
-  transition: none;
-}
