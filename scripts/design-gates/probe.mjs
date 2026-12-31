@@ -827,11 +827,36 @@ async function keyboardOperation(page, item, key) {
   }
 }
 
+// The first of the key's alphabetical tags, a suburb with a census edge.
+const CENTRAL_TAG = '.wz-key-list > li:first-child .wz-key-tag'
+const COUNT_DRAWN_BASE = `document.querySelectorAll('path.wz-map-base, .wz-map-place').length`
+// What the live map draws for Central, and whether its outline is in a pane
+// stacked over the tiles'.
+const READ_LIVE_OVERLAYS = `(() => {
+  const paneZ = (element) => {
+    const pane = element?.closest('.leaflet-pane')
+    return pane ? Number(getComputedStyle(pane).zIndex) : NaN
+  }
+  const outline = document.querySelector('path.wz-map-outline')
+  const tiles = document.querySelector('.leaflet-tile-pane')
+  const note = document.querySelector('.wz-map-spot[data-suburb="Central"][data-shown]')
+  const inner = note?.getBoundingClientRect()
+  const frame = document.querySelector('.wz-map-frame')?.getBoundingClientRect()
+  return {
+    aboveTiles: paneZ(outline) > paneZ(tiles),
+    noteInFrame: !!inner && !!frame && inner.width > 0 &&
+      inner.left >= frame.left - 0.5 && inner.top >= frame.top - 0.5 &&
+      inner.right <= frame.right + 0.5 && inner.bottom <= frame.bottom + 0.5,
+  }
+})()`
+
 // The map phase (#100): before the probe presses "Show the map", every
 // OpenStreetMap request fails G11; from the press on, tile requests to the one
 // allow-listed host get the probe's stub. One press of zoom-in then swaps the
 // tiles for the next level's, so Leaflet removes the old ones under the real
-// CSP. Runs last, so no later load can meet a stray tile.
+// CSP. Then a press on Central in the key draws its overlays on the tiles
+// (#144); it flies, so it comes after the zoom check. Runs last, so no later
+// load can meet a stray tile.
 async function mapActivation(page) {
   const control = await page.call('findMapControl')
   if (!control) return { found: false, tilesLoaded: 0 }
@@ -843,7 +868,28 @@ async function mapActivation(page) {
     control: control.name,
     tilesLoaded: shown.loaded,
     zoom: shown.zoom,
+    drawnBase: await page.evaluate(COUNT_DRAWN_BASE),
     zoomIn: await zoomInOnce(page, shown.zoom),
+    overlays: await liveOverlays(page),
+  }
+}
+
+async function liveOverlays(page) {
+  await page.pressTarget(CENTRAL_TAG)
+  await page.call('motion.waitForRest')
+  const { loaded } = await page.call('waitForMapTiles', MAP_TILES_TIMEOUT_MS)
+  // G25's reading tells Central's own outline from another suburb's.
+  const { area } = await page.call('g25.target')
+  const outline =
+    area.count === 1 &&
+    area.kind === 'outline' &&
+    area.painted &&
+    area.holdsPoint &&
+    area.pointInFrame
+  return {
+    outline,
+    ...(await page.evaluate(READ_LIVE_OVERLAYS)),
+    tilesLoaded: loaded,
   }
 }
 
