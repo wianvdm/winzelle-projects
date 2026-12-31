@@ -159,13 +159,13 @@ describe('sections.css', () => {
   const narrow = css.slice(css.indexOf('{', start) + 1, end - blockClose.length)
   const elsewhere = css.slice(0, start) + css.slice(end)
 
-  it.each(['.wz-nav', '.wz-header-phone'])(
-    'hides %s below 1100px only',
-    (selector) => {
-      expect(declared(narrow, selector, 'display')).toEqual(['none'])
-      expect(declared(elsewhere, selector, 'display')).not.toContain('none')
-    },
-  )
+  it.each([
+    ['.wz-nav', ['flex']],
+    ['.wz-header-phone', []],
+  ])('hides %s below 1100px only', (selector, valuesElsewhere) => {
+    expect(declared(narrow, selector, 'display')).toEqual(['none'])
+    expect(declared(elsewhere, selector, 'display')).toEqual(valuesElsewhere)
+  })
 
   it('shows and hides the sticky bar at once', () => {
     expect([

@@ -63,6 +63,11 @@ const measured = (wide: unknown = DESKTOP, phone: unknown = PHONE) => [
   entry(390, phone),
 ]
 
+const measuredAtPhone = (...results: unknown[]) => [
+  entry(1440, DESKTOP),
+  ...results.map((result) => entry(390, result)),
+]
+
 function g12Result(bySize: unknown[], atStructureSize = DESKTOP) {
   const result = finalise({
     page: 'http://127.0.0.1:8787/',
@@ -147,6 +152,40 @@ describe('G12 per size', () => {
       ok: false,
       unknown: ['G12 Structure'],
     })
+  })
+
+  it.each([
+    [
+      'a good one before a bad one',
+      measuredAtPhone(PHONE, DESKTOP),
+      '390 banner 1 navigation 1 and banner 1 navigation 2',
+    ],
+    [
+      'a bad one before a good one',
+      measuredAtPhone(DESKTOP, PHONE),
+      '390 banner 1 navigation 2 and banner 1 navigation 1',
+    ],
+    [
+      'a null one before a bad one',
+      measuredAtPhone(null, DESKTOP),
+      '390 not measured and banner 1 navigation 2',
+    ],
+  ])('judges every entry of a size: %s fails', (_name, bySize, counts) => {
+    const { gate } = g12Result(bySize)
+    expect(gate.status).toBe('fail')
+    expect(gate.failures).toEqual([expect.objectContaining({ viewport: 390 })])
+    expect(gate.summary).toContain(counts)
+  })
+
+  it('is unknown when a good entry sits beside a null one', () => {
+    const bySize = measuredAtPhone(PHONE, null)
+    const { gate } = g12Result(bySize)
+    expect(gate.status).toBe('unknown')
+    expect(gate.summary).toContain('390 banner 1 navigation 1 and not measured')
+    expect(gate.measured).toMatchObject({
+      bySize: { 390: [{ banner: 1, navigation: 1 }, null] },
+    })
+    expect(g12Outcome(bySize).ok).toBe(false)
   })
 
   it('stays fail when one size fails and another is missing', () => {

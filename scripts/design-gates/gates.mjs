@@ -1024,15 +1024,34 @@ const LANDMARKS_BY_SIZE = [
   { size: PHONE_SIZE, expected: PHONE_LANDMARKS },
 ]
 
+// One item per measurement of the size, null where it cannot be judged. Several
+// steps may feed one size, so none of their entries may stand for the others.
 function landmarksAtSize(parts, size) {
-  const result =
+  const results =
     size === STRUCTURE_SIZE
-      ? parts.structure
-      : parts.bySize.find((entry) => entry.size === size)?.result
-  const landmarks = result?.landmarks
-  const usable =
-    Array.isArray(landmarks?.banner) && Array.isArray(landmarks?.navigation)
-  return usable ? landmarks : null
+      ? [parts.structure]
+      : parts.bySize
+          .filter((entry) => entry.size === size)
+          .map((entry) => entry.result)
+  return results.map((result) => {
+    const landmarks = result?.landmarks
+    const usable =
+      Array.isArray(landmarks?.banner) && Array.isArray(landmarks?.navigation)
+    return usable ? landmarks : null
+  })
+}
+
+function landmarkCounts(landmarks) {
+  if (!landmarks) return null
+  return {
+    banner: landmarks.banner.length,
+    navigation: landmarks.navigation.length,
+  }
+}
+
+function countsText(counts) {
+  if (!counts) return 'not measured'
+  return `banner ${counts.banner} navigation ${counts.navigation}`
 }
 
 function sizeFailures({ size, expected }, landmarks) {
@@ -1054,17 +1073,19 @@ function structureBySize(parts) {
   const report = { fails: [], counts: {}, lines: [], unmeasured: false }
   if (!parts.bySize) return report
   for (const rule of LANDMARKS_BY_SIZE) {
-    const landmarks = landmarksAtSize(parts, rule.size)
-    if (!landmarks) {
+    const measurements = landmarksAtSize(parts, rule.size)
+    const counts = measurements.map(landmarkCounts)
+    if (!measurements.length || measurements.includes(null))
       report.unmeasured = true
-      report.lines.push(`${rule.size} not measured`)
-      continue
-    }
-    const banner = landmarks.banner.length
-    const navigation = landmarks.navigation.length
-    report.counts[rule.size] = { banner, navigation }
-    report.lines.push(`${rule.size} banner ${banner} navigation ${navigation}`)
-    report.fails.push(...sizeFailures(rule, landmarks))
+    if (counts.some(Boolean))
+      report.counts[rule.size] = counts.length > 1 ? counts : counts[0]
+    const text = counts.map(countsText).join(' and ') || countsText(null)
+    report.lines.push(`${rule.size} ${text}`)
+    report.fails.push(
+      ...measurements
+        .filter(Boolean)
+        .flatMap((landmarks) => sizeFailures(rule, landmarks)),
+    )
   }
   return report
 }
