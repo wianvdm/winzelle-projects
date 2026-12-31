@@ -40,9 +40,9 @@ const MAP_TILES_TIMEOUT_MS = 20000
 const STATE_READY_TIMEOUT_MS = 5000
 const STATE_READY_POLL_MS = 100
 const BUILT_IN_GATE_COUNT = 12
-// The built-in gates that steps may feed. Their parts are objects already, so
-// their entries collect in parts[gate].bySize.
-const STEPPED_BUILT_IN_GATES = ['G12']
+// The built-in gates that steps may feed. Their parts hold the gate's own
+// measurements, so step entries collect in parts[gate].bySize.
+const STEPPED_BUILT_IN_GATES = ['G4', 'G5', 'G10', 'G12']
 // A valid 1x1 PNG: the probe's stand-in for every OpenStreetMap tile.
 const STUB_TILE_PNG_BASE64 =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
@@ -51,6 +51,11 @@ const KEYS = {
   Escape: { key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 },
   Enter: { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' },
   Space: { key: ' ', code: 'Space', windowsVirtualKeyCode: 32, text: ' ' },
+  ArrowLeft: {
+    key: 'ArrowLeft',
+    code: 'ArrowLeft',
+    windowsVirtualKeyCode: 37,
+  },
   ArrowRight: {
     key: 'ArrowRight',
     code: 'ArrowRight',

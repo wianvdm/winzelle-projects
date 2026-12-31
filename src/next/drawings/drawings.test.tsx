@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { getTrade, type TradeId } from '../../content/next/trades'
@@ -338,6 +339,30 @@ describe('several drawings on one page', () => {
     const ids = [...container.querySelectorAll('[id]')].map((el) => el.id)
     expect(new Set(ids).size).toBe(ids.length)
     expect(ids.length).toBeGreaterThan(0)
+  })
+})
+
+describe('Drawing under a film', () => {
+  const film = {
+    rail: <div className="test-rail" />,
+    layers: (artwork: ReactNode) => <g className="test-layers">{artwork}</g>,
+  }
+
+  it('puts the rail above the canvas and the layers under the markers', () => {
+    const { container } = render(<PavingDrawing view="fixed" film={film} />)
+    const svg = singleSvg(container)
+    expect(svg.hasAttribute('data-state')).toBe(false)
+    expect(container.querySelector('.test-rail')?.nextElementSibling).toBe(
+      container.querySelector('.wz-canvas'),
+    )
+    const layers = container.querySelector('.test-layers')
+    expect(layers?.querySelector('.wz-if-problem')).not.toBeNull()
+    expect(layers?.querySelector('.wz-marker')).toBeNull()
+    expect(layers?.nextElementSibling?.classList).toContain('wz-marker')
+    // The strip note still follows the view.
+    expect(container.querySelector('.wz-drawing-note')?.textContent).toBe(
+      getTrade('paving').drawing.fixedNote,
+    )
   })
 })
 
