@@ -5,6 +5,7 @@
   const PIN_SQUARE_TOLERANCE_PX = 0.5
   const EDGE_TOLERANCE_PX = 3
   const ROUND_PERCENT = 50
+  const LENGTH_TERM = /([+-])?\s*([\d.]+(?:e[+-]?\d+)?)(px|%)/g
 
   const px = (value) => parseFloat(value) || 0
 
@@ -45,6 +46,40 @@
   const hasContent = (style) =>
     style.content !== 'none' && style.content !== 'normal'
 
+  // Computed `translate` keeps percentages, which refer to the box itself.
+  function resolveLength(value, basis) {
+    let total = 0
+    const rest = value.replace(LENGTH_TERM, (term, sign, number, unit) => {
+      const length = unit === '%' ? (number / 100) * basis : Number(number)
+      total += sign === '-' ? -length : length
+      return ''
+    })
+    if (rest.replace(/calc\(|\)/g, '').trim())
+      throw new Error(`translate length is not supported: ${value}`)
+    return total
+  }
+
+  function translation(style, box) {
+    if (style.translate === 'none') return { x: 0, y: 0 }
+    const [x, y = '0px'] = style.translate.match(/calc\([^)]*\)|\S+/g)
+    return { x: resolveLength(x, box.width), y: resolveLength(y, box.height) }
+  }
+
+  // Where a pseudo-element's own transforms paint the centre of its box,
+  // from the box's untransformed top left corner.
+  function paintedCentre(style, box) {
+    const [originX, originY] = style.transformOrigin.split(' ').map(parseFloat)
+    const shift = translation(style, box)
+    const moved = new DOMMatrix()
+      .translate(shift.x, shift.y)
+      .multiply(individualMatrix(style))
+      .transformPoint({
+        x: box.width / 2 - originX,
+        y: box.height / 2 - originY,
+      })
+    return { x: originX + moved.x, y: originY + moved.y }
+  }
+
   // A pin is known by its look, not by a class, so a later one cannot opt out.
   function pinShape(hostStyle, style) {
     if (!hasContent(style) || style.display === 'none') return null
@@ -57,16 +92,17 @@
       return null
     if (!isFullyRound(style, width)) return null
     // Centre, measured from the host's top left border corner.
+    const centre = paintedCentre(style, { width, height })
     const x =
       px(hostStyle.borderLeftWidth) +
       px(style.left) +
       px(style.marginLeft) +
-      width / 2
+      centre.x
     const y =
       px(hostStyle.borderTopWidth) +
       px(style.top) +
       px(style.marginTop) +
-      height / 2
+      centre.y
     if (Math.abs(y) > EDGE_TOLERANCE_PX) return null
     return { size: width, x, y }
   }

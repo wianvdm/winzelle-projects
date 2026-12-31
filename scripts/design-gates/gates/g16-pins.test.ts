@@ -145,18 +145,22 @@ describe('pin CSS', () => {
       readFileSync(join(root, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''),
     )
 
+  const pinRules = sheets
+    .flatMap((css) => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)])
+    .map(([, selector, body]) => ({ selector: selector.trim(), body }))
+    .filter(
+      ({ selector }) =>
+        selector.includes('wz-pin') && selector.includes('::before'),
+    )
+
+  const declared = (body: string, property: string) =>
+    new RegExp(`(?:^|;)\\s*${property}:\\s*([^;]+)`).exec(body)?.[1].trim()
+
   it('offsets every pin from the centre by half its width', () => {
-    const offsets = sheets
-      .flatMap((css) => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)])
-      .filter(
-        ([, selector]) =>
-          selector.includes('wz-pin') && selector.includes('::before'),
-      )
-      .flatMap(([, , body]) => {
-        const left = /(?:^|;)\s*left:\s*([^;]+)/.exec(body)?.[1].trim()
-        const width = /(?:^|;)\s*width:\s*([^;]+)/.exec(body)?.[1].trim()
-        return left ? [`${left} / ${width}`] : []
-      })
+    const offsets = pinRules.flatMap(({ body }) => {
+      const left = declared(body, 'left')
+      return left ? [`${left} / ${declared(body, 'width')}`] : []
+    })
 
     expect(offsets.sort()).toEqual([
       'calc(50% - 3px) / 6px',
@@ -165,7 +169,16 @@ describe('pin CSS', () => {
     ])
   })
 
-  it('casts the shared pin shadow', () => {
+  it('casts the shared pin shadow from every pin but the open slot', () => {
+    const shadows = pinRules.flatMap(({ selector, body }) => {
+      const shadow = declared(body, 'box-shadow')
+      return shadow ? [`${selector} => ${shadow}`] : []
+    })
+
+    expect(shadows.sort()).toEqual([
+      '.wz-pin::before => var(--shadow-wz-pin)',
+      '.wz-tile[data-wz-shown].wz-pin::before => inset 1px 1px 2px rgba(0, 0, 0, 0.6)',
+    ])
     expect(sheets.join('\n')).toContain(
       '--shadow-wz-pin: 2px 4px 3px -0.5px rgba(16, 38, 58, 0.32);',
     )
