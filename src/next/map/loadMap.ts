@@ -77,6 +77,8 @@ const PADDED_EXTENT = new LatLngBounds(
 
 const HOME: LatLngTuple = [mapPin.latitude, mapPin.longitude]
 const HOME_RADIUS_METRES = 300
+/** Over the place names near a dot, which would take presses on its ring. */
+const SPOT_RAISE = 100
 const HOME_RAISE = 1000
 const SHOWN_RAISE = 1500
 const PIN_SIZE: PointTuple = [28, 42]
@@ -426,6 +428,7 @@ function addSpot(map: LeafletMap, suburb: MapSuburb): Spot {
   const point = pointOf(name)
   const marker = new Marker([...point], {
     keyboard: false,
+    zIndexOffset: SPOT_RAISE,
     riseOnHover: true,
     icon: new DivIcon({ className: 'wz-map-spot', iconSize: null }),
   }).addTo(map)
@@ -717,7 +720,7 @@ class DrawnBayMap implements BayMap {
     element.querySelector('.wz-map-photos')?.remove()
     element.removeAttribute('data-shown')
     element.style.removeProperty('--wz-note-lift')
-    marker.setZIndexOffset(0)
+    marker.setZIndexOffset(SPOT_RAISE)
     this.shown = null
   }
 

@@ -5,7 +5,9 @@ const PRESS_CENTRAL = { press: CENTRAL_TAG }
 const SAMPLE = { ms: 1500 }
 // The flight takes 0.9 s and ends on the first frame after that, with the note
 // and the labels placed again. The sampler reads the whole page in each frame,
-// so frames take 33 to 50 ms and the end comes two of them late at most.
+// which makes frames of 50 ms: the budget has room for two. Under load they
+// take up to 150 ms and a flight can end past it: run the step again when the
+// computer is quiet, and keep the budget.
 const FLIGHT_SETTLE_MS = 1000
 // A dot seen at fewer places between start and goal jumped there.
 const MIN_FLIGHT_STEPS = 3

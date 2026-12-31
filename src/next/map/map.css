@@ -287,6 +287,9 @@ svg.leaflet-zoom-animated {
   padding: 0 3px;
   color: var(--color-wz-steel);
   background: rgba(251, 248, 241, 0.92);
+  /* Lets a hit test find the paper: the contrast check reads the ground
+     under a text that way. The dots are raised above the names. */
+  pointer-events: auto;
 }
 
 .wz-map-place[data-covered] {

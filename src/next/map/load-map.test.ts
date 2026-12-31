@@ -380,6 +380,30 @@ describe('a font that loads late', () => {
   })
 })
 
+describe('the order of the dots', () => {
+  // Leaflet stacks markers by their place down the map plus an offset.
+  // jsdom has no 3D transforms, so the place is the element's top.
+  const raiseOf = ({ style }: HTMLElement) =>
+    Number(style.zIndex) - parseFloat(style.top)
+
+  it('keeps every dot above the names and under the pin', () => {
+    const { bay, all, spot } = setUp()
+    const [pin] = all('.wz-map-pin')
+    const expectRaised = () => {
+      for (const dot of all('.wz-map-spot')) {
+        expect(raiseOf(dot)).toBeGreaterThan(raiseOf(all('.wz-map-place')[0]))
+        expect(raiseOf(dot)).toBeLessThan(raiseOf(pin))
+      }
+    }
+    expectRaised()
+
+    bay.show('Central', { animate: false })
+    expect(raiseOf(spot('Central'))).toBeGreaterThan(raiseOf(pin))
+    bay.show(null, { animate: false })
+    expectRaised()
+  })
+})
+
 describe('the limits of the map', () => {
   /** What Leaflet keeps on a map and a layer; its types here leave it out. */
   const optionsOf = (owner: object) =>
