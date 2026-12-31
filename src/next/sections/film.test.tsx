@@ -516,6 +516,87 @@ describe('Dragging the film', () => {
     expect(filmX()).toBe(PARKED_X - 300)
   })
 
+  it.each([
+    ['the tab', 'the tab', tab, tab],
+    ['the tab', 'the edge', tab, edge],
+    ['the edge', 'the edge', edge, edge],
+    ['the edge', 'the tab', edge, tab],
+  ])(
+    'keeps a drag of %s when a second pointer uses %s',
+    (_first, _second, first, second) => {
+      renderExplorer()
+      const dragged = first()
+      const other = second()
+      const stranger = { pointerId: 8 }
+      press(dragged)
+      moveTo(dragged, START_X - 300)
+
+      fireEvent.pointerDown(other, { ...stranger, button: 0, clientX: 40 })
+      fireEvent.pointerMove(other, { ...stranger, clientX: 400 })
+      fireEvent.pointerUp(other, stranger)
+      fireEvent.pointerCancel(other, stranger)
+      fireEvent.lostPointerCapture(other, stranger)
+      fireEvent.click(other, { detail: 1 })
+
+      expect(Element.prototype.setPointerCapture).toHaveBeenCalledTimes(1)
+      expect(filmX()).toBe(PARKED_X - 300)
+      expect(statusText()).toBe('')
+      expect(dragged.hasAttribute('data-dragging')).toBe(true)
+
+      moveTo(dragged, START_X - FAR)
+      release(dragged)
+      expectShown('fixed')
+      expect(document.querySelector('[data-dragging]')).toBeNull()
+    },
+  )
+
+  it('still snaps back a short drag that a second pointer pressed into', () => {
+    renderExplorer()
+    press(tab())
+    moveTo(tab(), START_X - SHORT)
+    fireEvent.pointerDown(edge(), { pointerId: 8, button: 0, clientX: 40 })
+    release(tab())
+    expectShown('problem')
+    expect(document.querySelector('[data-dragging]')).toBeNull()
+  })
+
+  it('goes back when the capture is lost with no release, and takes the next press', () => {
+    renderExplorer()
+    press(tab())
+    moveTo(tab(), START_X - 300)
+    fireEvent.lostPointerCapture(tab(), { pointerId: POINTER })
+    expectShown('problem')
+    expect(tab().hasAttribute('data-dragging')).toBe(false)
+
+    fireEvent.pointerDown(tab(), { pointerId: 8, button: 0, clientX: START_X })
+    fireEvent.pointerUp(tab(), { pointerId: 8 })
+    fireEvent.click(tab(), { detail: 1 })
+    expectShown('fixed')
+  })
+
+  it('lets the same pointer start again', () => {
+    renderExplorer()
+    press(tab())
+    moveTo(tab(), START_X - 300)
+    drag(tab(), -FAR)
+    expectShown('fixed')
+  })
+
+  it('drops the drag of an edge that left the page', () => {
+    renderExplorer()
+    press(edge())
+    moveTo(edge(), START_X - 20)
+    fireEvent.keyDown(tab(), { key: 'ArrowLeft' })
+    expectShown('fixed')
+
+    moveTo(tab(), START_X)
+    expectShown('fixed')
+    fireEvent.pointerDown(tab(), { pointerId: 8, button: 0, clientX: START_X })
+    fireEvent.pointerUp(tab(), { pointerId: 8 })
+    fireEvent.click(tab(), { detail: 1 })
+    expectShown('problem')
+  })
+
   it('places the tab again when the rail or "The problem" changes size', () => {
     const observed: Element[] = []
     let resized = () => {}

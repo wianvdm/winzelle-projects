@@ -178,6 +178,7 @@ function useFilmPosition() {
 }
 
 interface Drag {
+  handle: Element
   pointerId: number
   startX: number
   from: number
@@ -190,6 +191,7 @@ interface FilmHandleProps {
   onPointerMove: (event: PointerEvent<Element>) => void
   onPointerUp: (event: PointerEvent<Element>) => void
   onPointerCancel: (event: PointerEvent<Element>) => void
+  onLostPointerCapture: (event: PointerEvent<Element>) => void
   onClick: (event: MouseEvent) => void
 }
 
@@ -205,9 +207,21 @@ function useFilmHandle(
   const flip = (press: SyntheticEvent) =>
     show(covered ? 'problem' : 'fixed', press)
 
+  // A drag whose handle has left the page is over: the edge goes once the film
+  // covers, and the browser tells the document of that lost capture, not it.
+  const activeDrag = () =>
+    dragRef.current?.handle.isConnected ? dragRef.current : null
+
+  // The tab and the edge share one film, so one pointer at a time drags it: a
+  // second one would take over and leave the first handle dragging.
+  const isOtherPointer = (pointerId: number) => {
+    const drag = activeDrag()
+    return drag !== null && drag.pointerId !== pointerId
+  }
+
   /** Ends the pointer's drag; null when it had none. */
   const endDrag = (event: PointerEvent<Element>): Drag | null => {
-    const drag = dragRef.current
+    const drag = activeDrag()
     if (drag?.pointerId !== event.pointerId) return null
     dragRef.current = null
     event.currentTarget.removeAttribute('data-dragging')
@@ -218,12 +232,17 @@ function useFilmHandle(
   const settle = (event: PointerEvent<Element>) =>
     film.slideTo(restingX(covered), event.timeStamp)
 
+  const abandon = (event: PointerEvent<Element>) => {
+    if (endDrag(event)) settle(event)
+  }
+
   return {
     onPointerDown: (event) => {
-      if (event.button !== 0) return
+      if (event.button !== 0 || isOtherPointer(event.pointerId)) return
       swallowClickRef.current = false
       film.stop()
       dragRef.current = {
+        handle: event.currentTarget,
         pointerId: event.pointerId,
         startX: event.clientX,
         from: film.position(),
@@ -233,7 +252,7 @@ function useFilmHandle(
       event.currentTarget.setPointerCapture(event.pointerId)
     },
     onPointerMove: (event) => {
-      const drag = dragRef.current
+      const drag = activeDrag()
       if (drag?.pointerId !== event.pointerId) return
       const distance = event.clientX - drag.startX
       if (!drag.moved && Math.abs(distance) < DRAG_THRESHOLD_PX) return
@@ -251,10 +270,14 @@ function useFilmHandle(
       else settle(event)
     },
     // The browser took the pointer, to pan the page: no release, no flip.
-    onPointerCancel: (event) => {
-      if (endDrag(event)) settle(event)
-    },
+    onPointerCancel: abandon,
+    // Without this a release that never arrives would keep the drag, and every
+    // other pointer out, for good. A normal release has ended it by now.
+    onLostPointerCapture: abandon,
     onClick: (event) => {
+      // A pointer's click follows its release, so one during a drag is another
+      // pointer's.
+      if (event.detail > 0 && activeDrag()) return
       const endsDrag = swallowClickRef.current
       swallowClickRef.current = false
       // Enter, Space and assistive technology click with detail 0. Such a
