@@ -21,7 +21,10 @@ function pin(overrides: Partial<G16Pin> = {}): G16Pin {
   }
 }
 
-function entry(result: Partial<G16Entry['result']>, state = 'load'): G16Entry {
+function entry(
+  result: Partial<G16Entry['result']>,
+  state = 'slip-chosen',
+): G16Entry {
   return {
     step: 'g16-pins',
     state,
@@ -40,7 +43,7 @@ describe('G16 Pins', () => {
     expect(result.failures).toEqual([
       {
         selector: 'div.sheet',
-        text: 'g16-pins / load: div.sheet::before',
+        text: 'g16-pins / slip-chosen: div.sheet::before',
         reason: `pin centre is ${offset}px from the middle of the top edge (limit 2px)`,
         viewport: 390,
       },
@@ -116,7 +119,7 @@ describe('G16 Pins', () => {
 
     expect(result.measured).toEqual([
       {
-        state: 'load',
+        state: 'slip-chosen',
         viewport: 390,
         pins: 2,
         worstOffset: 0.19,
@@ -137,6 +140,34 @@ describe('G16 Pins', () => {
     expect(result.summary).toBe(
       '2 runs, 1 to 2 pins; worst offset -0.5px (work-filtered 390 aside); 0 covered; 0 unpositioned',
     )
+  })
+})
+
+describe('G16 pin count at load', () => {
+  const pinned = (count: number, state: string) =>
+    entry({ pins: Array.from({ length: count }, () => pin()) }, state)
+
+  it('passes 47', () => {
+    expect(verdict(pinned(47, 'load')).status).toBe('pass')
+  })
+
+  it.each([46, 48])('fails %i', (count) => {
+    const result = verdict(pinned(count, 'load'))
+
+    expect(result.status).toBe('fail')
+    expect(result.failures).toEqual([
+      {
+        selector: 'body',
+        text: `g16-pins / load: ${count} pins`,
+        reason:
+          'expected 47; if Our work gained or lost a photo, change the number with it',
+        viewport: 390,
+      },
+    ])
+  })
+
+  it('does not compare another state', () => {
+    expect(verdict(pinned(35, 'work-filtered')).status).toBe('pass')
   })
 })
 

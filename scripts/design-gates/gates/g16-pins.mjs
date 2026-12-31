@@ -1,6 +1,8 @@
 const MAX_OFFSET_PX = 2
 // What the open site note hides with Roofs chosen, at 1280 and at 1440.
 const MAX_UNDER_SITE_NOTE = 2
+// A lost pin must be noticed; a new photo in Our work brings one more.
+const PINS_AT_LOAD = 47
 const NO_RESULT = { pins: [], misplaced: [], unpositioned: [] }
 
 function staticHosts(result) {
@@ -71,6 +73,16 @@ const emptyEntryFailure = (entry) => ({
   selector: 'body',
   text: `${entry.step} / ${entry.state}: no pin`,
   reason: 'no pin found here while other states or sizes have some',
+  viewport: entry.viewport,
+})
+
+const hasWrongPinCount = (entry) =>
+  entry.state === 'load' && entry.pins.length !== PINS_AT_LOAD
+
+const pinCountFailure = (entry) => ({
+  selector: 'body',
+  text: `${entry.step} / ${entry.state}: ${entry.pins.length} pins`,
+  reason: `expected ${PINS_AT_LOAD}; if Our work gained or lost a photo, change the number with it`,
   viewport: entry.viewport,
 })
 
@@ -147,7 +159,11 @@ export default {
         manual: [],
       }
     const empty = hasPins ? entries.filter((entry) => !entry.pins.length) : []
-    const failures = [...found, ...empty.map(emptyEntryFailure)]
+    const failures = [
+      ...found,
+      ...empty.map(emptyEntryFailure),
+      ...entries.filter(hasWrongPinCount).map(pinCountFailure),
+    ]
     const measured = entries.map(summarise)
     return {
       status: failures.length ? 'fail' : 'pass',
