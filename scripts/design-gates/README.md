@@ -395,7 +395,9 @@ gate, so they are checked in the run outcome rather than under a gate id.
   `slips` (the same three links through slip presses and a tile press),
   `docket` (every link ends with the typed suburb, also after Clear and in the
   lightbox) and `lightbox` (the open photo's link quotes the caption shown).
-- `lib/`: Node-side motion-budget and rotated-overlap measurements and tests.
+- `lib/`: Node-side motion-budget and rotated-overlap measurements, the
+  `lightbox-parts` check that each part the lightbox steps measure is in the
+  open dialog once and shown, and tests.
 - `gates.mjs`: pass/fail/manual/skipped verdicts, the network allow-list, the
   shared viewport and reflow lists (`probe.mjs` imports them), the run
   outcome and the `--expect-complete` check (`incompleteRules`).

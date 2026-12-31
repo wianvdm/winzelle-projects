@@ -18,17 +18,20 @@ async function shippedStep(gate: string) {
 describe("G4's lightbox step", () => {
   async function run({ open = true, reached = true } = {}) {
     let pressed = 0
+    let focused = ''
     const page = {
       mouseAway: async () => {},
       evaluate: async (expression: string) =>
-        expression.includes('.blur') ? undefined : open,
+        expression.includes('.blur') || open
+          ? null
+          : 'the lightbox is not open',
       press: async () => {
         pressed++
       },
-      pressId: async (selector: string) => selector,
+      pressId: async (selector: string) => (focused = selector),
       call: async (name: string) => {
         if (name === 'isActive') return reached
-        return name === 'focusRing' ? { status: 'pass' } : []
+        return name === 'focusRing' ? { status: 'pass', id: focused } : []
       },
     }
     const result = await (await shippedStep('g04')).run(page)
@@ -46,7 +49,9 @@ describe("G4's lightbox step", () => {
   })
 
   it('throws when the lightbox closed before the walk', async () => {
-    await expect(run({ open: false })).rejects.toThrow('closed')
+    await expect(run({ open: false })).rejects.toThrow(
+      'not open before the Tab walk',
+    )
   })
 })
 
@@ -62,6 +67,11 @@ describe("G5's lightbox step", () => {
   async function run(left?: string) {
     const page = {
       mouseAway: async () => {},
+      // The parts are all there; the count of controls is five.
+      evaluate: async (expression: string) =>
+        expression.includes('.length') && !expression.includes('dialogs')
+          ? 5
+          : null,
       pressId: async (selector: string) => selector.split(' ').at(-1),
       call: async (_name: string, options: { root: string }) => {
         expect(options.root).toBe('dialog[open]')
@@ -142,8 +152,10 @@ describe("G6's lightbox step", () => {
       },
       call: async (name: string) =>
         name === 'reflow' ? reflowed(width) : { rest: true, moving: [] },
-      evaluate: async (expression: string) =>
-        expression.includes('scrollWidth') ? measure : true,
+      evaluate: async (expression: string) => {
+        if (expression.includes('dialogs.length')) return null
+        return measure
+      },
     }
     return step.run(page, { size: 390 })
   }
@@ -187,6 +199,7 @@ describe("G10's lightbox step", () => {
           ? { running: [] }
           : { events: [], animations: [], scrollSteps: [0] },
       evaluate: async (expression: string) => {
+        if (expression.includes('dialogs.length')) return null
         if (expression.includes('elementFromPoint')) return hit
         const act = Math.floor(asked / 2)
         const after = asked++ % 2 === 1
@@ -280,12 +293,11 @@ describe("G7's lightbox scenario", () => {
   it.each([
     ['no link', []],
     ['two links', [link(FIRST), link(FIRST)]],
-    ['a hidden link', [{ ...link(FIRST), shown: false }]],
   ])('fails on %s in the lightbox', async (_case, links) => {
     const failures = await run(links, [link(SECOND)])
     expect(failures).toEqual([
       expect.objectContaining({
-        reason: expect.stringContaining('shown WhatsApp links'),
+        reason: expect.stringContaining('WhatsApp links in the lightbox'),
       }),
     ])
   })

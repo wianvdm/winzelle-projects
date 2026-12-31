@@ -325,7 +325,13 @@ const suburbPage = {
   refusal: 'the suburb field does not hold the text at width 1280',
 }
 
-// The lightbox step also reads how wide its dialog is.
+// The lightbox step asks what is wrong with its parts, not whether it is open,
+// and reads how wide its dialog is.
+const lightboxPage = {
+  kept: null,
+  lost: 'the lightbox is not open',
+  refusal: 'the lightbox is not open at width 1280',
+}
 const cleanDialog = {
   scrollWidth: 390,
   clientWidth: 390,
@@ -510,7 +516,8 @@ describe.each(G6_STATES)('G6 in the state %s', (state) => {
   })
 
   const { kept, lost, refusal } =
-    state === 'long-suburb' ? suburbPage : openPage
+    { 'long-suburb': suburbPage, 'lightbox-first': lightboxPage }[state] ??
+    openPage
 
   it('gets every reflow width from the shipped step', async () => {
     const shipped = await runShippedStep(state, (_width, expression) =>

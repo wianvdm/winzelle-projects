@@ -1,3 +1,5 @@
+import { ALL_PARTS, requireParts } from '../lib/lightbox-parts.mjs'
+
 // G10's built-in presses open, page and close the lightbox at 1280 only. These
 // run in the state at all three sizes, on the opening set of four photos.
 const CLOSE = '#wz-lightbox .wz-lb-close'
@@ -70,10 +72,12 @@ export default {
     await context.reach({ reducedMotion: true })
     // The press that opened the photo left the pointer over the dialog.
     await page.mouseAway()
+    await requireParts(page, { parts: ALL_PARTS, when: 'before the acts' })
     const atRest = await page.call('motionAtRest')
     const interactions = []
     for (const act of ACTS)
       interactions.push(await watch(page, act, context.viewport))
+    await requireParts(page, { parts: ALL_PARTS, when: 'after the reopening' })
     return { atRest, interactions }
   },
 }

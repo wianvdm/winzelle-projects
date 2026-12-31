@@ -2,9 +2,9 @@
 // three sizes only, so each one also takes the window to a neighbouring reflow
 // width with the photo still open.
 import { reflowViewport } from '../gates.mjs'
+import { ALL_PARTS, requireParts } from '../lib/lightbox-parts.mjs'
 
 const DIALOG = '#wz-lightbox'
-const SHOWN = ['.wz-lb-close', '.wz-lb-print', '.wz-lb-caption a.wz-whatsapp']
 const WIDTHS_BY_SIZE = {
   1280: [1280, 768],
   1440: [1440, 1920],
@@ -12,14 +12,6 @@ const WIDTHS_BY_SIZE = {
 }
 // Boxes land on fractions of a pixel.
 const EDGE_TOLERANCE_PX = 1
-
-const IS_OPEN = `(() => {
-  const shown = window.__probe.shared.isShown
-  return ${JSON.stringify(SHOWN)}.every((part) => {
-    const element = document.querySelector('${DIALOG}[open] ' + part)
-    return !!element && shown(element)
-  })
-})()`
 
 // `reflow` reads the document. The dialog is a fixed scroll container, so what
 // sticks out of it sideways widens nothing there: it is read here too.
@@ -111,11 +103,11 @@ export default {
     const runs = []
     for (const width of WIDTHS_BY_SIZE[context.size]) {
       await resize(page, width)
-      // A closed dialog would reflow cleanly.
-      if (!(await page.evaluate(IS_OPEN)))
-        throw new Error(
-          `the lightbox is not open at width ${width} with Close, print and caption link shown`,
-        )
+      // A closed dialog, or one short of a part, would reflow cleanly.
+      await requireParts(page, {
+        parts: ALL_PARTS,
+        when: `at width ${width}`,
+      })
       const reflowed = await page.call('reflow')
       const inDialog = dialogFindings(await page.evaluate(MEASURE))
       runs.push({
