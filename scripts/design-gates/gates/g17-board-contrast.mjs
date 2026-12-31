@@ -9,6 +9,17 @@ const SAMPLE_OFFSET_PX = 4
 const SAMPLE_SPACING_PX = 16
 const CORNER_CLEARANCE_PX = 12
 const EDGES = ['top', 'right', 'bottom', 'left']
+// An edge lined for its whole width by the subject's own bar has no point that
+// reads as paper. Each entry names one element, edge and size whose edge is
+// judged by the ink line on it, and the device scale the line is read at: at
+// scale 1 a tilted 1px line that falls between two pixels reads far fainter
+// than the phones at that size draw it.
+export const INK_LINE_EDGES = [
+  { element: '.wz-docket', edge: 'top', size: 390, scale: 2 },
+]
+// Across the edge, far enough each way to cross a border that a tilt or a half
+// pixel has shifted.
+const LINE_OFFSETS_PX = [-1.5, -1, -0.5, 0, 0.5, 1, 1.5]
 
 // Positions along an edge, the leftover length split between its two ends.
 function alongEdge(length) {
@@ -52,6 +63,18 @@ export function edgeSamples(corners) {
   )
 }
 
+// Positions across the edge, from just inside it to just outside.
+export function acrossEdge({ x, y, inside, outside }) {
+  const normal = {
+    x: (outside.x - inside.x) / (2 * SAMPLE_OFFSET_PX),
+    y: (outside.y - inside.y) / (2 * SAMPLE_OFFSET_PX),
+  }
+  return LINE_OFFSETS_PX.map((offset) => ({
+    x: x + offset * normal.x,
+    y: y + offset * normal.y,
+  }))
+}
+
 // From the nearest pin's rim; null on a page without pins.
 export function pinDistance(point, pins) {
   if (!pins.length) return null
@@ -91,11 +114,26 @@ const edgeReport = (point) => ({
 // of its paper.
 const counts = (point) => clearOfPins(point) && !point.content
 
+export const inkLineEntry = ({ named, edge }, size) =>
+  INK_LINE_EDGES.find(
+    (entry) =>
+      entry.element === named && entry.edge === edge && entry.size === size,
+  )
+
+// Only the reading at the entry's own scale judges; the one at scale 1 is shown.
+function readsLine(point, size) {
+  const entry = inkLineEntry(point, size)
+  if (!entry || !clearOfPins(point)) return false
+  return point.scaledLine?.scale === entry.scale
+}
+
+const keyOf = (point) => `${point.id} ${point.edge}`
+
 // Edges with a point on the board, or one that no window could decide, but of
 // which not one point could be counted.
-function blindEdges({ points, undecided }) {
-  const keyOf = (point) => `${point.id} ${point.edge}`
-  const seen = new Set(points.filter(counts).map(keyOf))
+function blindEdges({ points, undecided }, size) {
+  const read = (point) => counts(point) || readsLine(point, size)
+  const seen = new Set(points.filter(read).map(keyOf))
   const blind = [...points, ...undecided].filter(
     (point) => clearOfPins(point) && !seen.has(keyOf(point)),
   )
@@ -106,11 +144,91 @@ function blindEdges({ points, undecided }) {
   ]
 }
 
-function gapsIn({ result }) {
+const ofEdge = (inked, points) =>
+  points.filter((point) => keyOf(point) === keyOf(inked) && clearOfPins(point))
+
+// No place of a named edge is passed over: none read at all, one on the board
+// without its reading, or one that no window could decide or show.
+function isUnread(inked, { points, undecided }, size) {
+  const own = ofEdge(inked, points)
+  const read = new Set(
+    own.filter((point) => readsLine(point, size)).map((point) => point.place),
+  )
+  if (!read.size || ofEdge(inked, undecided).length) return true
+  return own.some((point) => !read.has(point.place))
+}
+
+const entriesAt = (size) =>
+  INK_LINE_EDGES.filter((entry) => entry.size === size)
+
+// The entry covers one edge of one element: anything but one such element on the
+// page, shown and measured, leaves nothing to judge.
+function onlyEdge({ element, edge }, { inked, total, shown }) {
+  if (total[element] !== 1 || shown[element] !== 1) return undefined
+  const matches = inked.filter(
+    (each) => each.named === element && each.edge === edge,
+  )
+  return matches.length === 1 ? matches[0] : undefined
+}
+
+// Starts from the list, not from what was measured, so that an element that is
+// gone, hidden or no sheet any more cannot pass without a word.
+function unreadEntries(result, size) {
+  return entriesAt(size).filter((entry) => {
+    const inked = onlyEdge(entry, result)
+    return !inked || isUnread(inked, result, size)
+  })
+}
+
+function gapsIn({ result, size }) {
   if (!result) return ['no result']
-  if (!result.subjects.length) return ['no subject']
-  if (!result.points.some(counts)) return ['no counted point']
-  return blindEdges(result).map((edge) => `no counted point on ${edge}`)
+  const unread = unreadEntries(result, size).map(
+    ({ element, edge }) => `no reading of the ink line on ${element} ${edge}`,
+  )
+  if (!result.subjects.length) return ['no subject', ...unread]
+  if (!result.points.some(counts)) return ['no counted point', ...unread]
+  return [
+    ...blindEdges(result, size).map((edge) => `no counted point on ${edge}`),
+    ...unread,
+  ]
+}
+
+// The worst place decides, as with paper. The paper's own ratios are shown
+// beside the line's and fail nothing here: a paper point that counts is still
+// judged by the ordinary rule, on top of the line, so nothing is excused.
+function inkLine(inked, points, size) {
+  const own = ofEdge(inked, points)
+  const readings = own.filter((point) => readsLine(point, size))
+  const read = new Set(readings.map((point) => point.place)).size
+  const [worst] = readings
+    .map((point) => point.scaledLine)
+    .sort((a, b) => a.ratio - b.ratio)
+  const paper = readings.map((point) => point.ratio).sort((a, b) => a - b)
+  const [faintest] = own
+    .flatMap((point) => (point.line ? [point.line.ratio] : []))
+    .sort((a, b) => a - b)
+  return {
+    selector: inked.selector,
+    edge: inked.edge,
+    scale: inkLineEntry(inked, size).scale,
+    ratio: worst ? shownRatio(worst.ratio) : null,
+    line: worst?.colour ?? null,
+    outside: worst?.outside ?? null,
+    ratioAtScale1: faintest === undefined ? null : shownRatio(faintest),
+    paper: worst
+      ? { low: shownRatio(paper[0]), high: shownRatio(paper.at(-1)) }
+      : null,
+    read,
+    skipped: inked.places - read,
+  }
+}
+
+function inkLinesOf(size, results) {
+  const points = results.flatMap((result) => result.points)
+  return entriesAt(size)
+    .flatMap((entry) => results.map((result) => onlyEdge(entry, result)))
+    .filter(Boolean)
+    .map((inked) => inkLine(inked, points, size))
 }
 
 function lighterFailure(viewport, lighter) {
@@ -136,6 +254,20 @@ function edgeFailure(viewport, point) {
   }
 }
 
+function lineFailure(viewport, reading) {
+  const { selector, edge, scale, ratio, line, outside } = reading
+  return {
+    viewport,
+    selector,
+    edge,
+    ratio,
+    need: MIN_RATIO,
+    fg: line,
+    bg: outside,
+    text: `${edge} edge ink line ${ratio}:1 at device scale ${scale}, ${line} on board ${outside}`,
+  }
+}
+
 function judgeSize(viewport, entries) {
   const results = entries.map((entry) => entry.result).filter(Boolean)
   const all = results.flatMap((result) => result.points)
@@ -151,6 +283,12 @@ function judgeSize(viewport, entries) {
   const failures = worstPerEdge(
     points.filter((point) => point.ratio < MIN_RATIO),
   ).map((point) => edgeFailure(viewport, point))
+  const inkLines = inkLinesOf(viewport, results)
+  failures.push(
+    ...inkLines
+      .filter((reading) => reading.read && reading.ratio < MIN_RATIO)
+      .map((reading) => lineFailure(viewport, reading)),
+  )
   if (lighter.count) failures.push(lighterFailure(viewport, lighter))
   return {
     failures,
@@ -171,8 +309,20 @@ function judgeSize(viewport, entries) {
       lighter: lighter.count,
       board: results[0]?.board ?? null,
       worst: worst ? edgeReport(worst) : null,
+      inkLines,
     },
   }
+}
+
+function lineSummary(reading) {
+  const { selector, edge, scale, ratio, line, outside, paper } = reading
+  const { read, skipped, ratioAtScale1 } = reading
+  const worst = read
+    ? `worst ${ratio}:1 (${line} on ${outside}), paper ${paper.low} to ${paper.high}:1`
+    : 'no reading'
+  const unscaled =
+    ratioAtScale1 === null ? 'not read' : `worst ${ratioAtScale1}:1`
+  return `${selector} ${edge} judged by its ink line at device scale ${scale}: ${worst}, ${read} places read, ${skipped} skipped, at device scale 1 ${unscaled}`
 }
 
 function sizeSummary(size) {
@@ -181,7 +331,8 @@ function sizeSummary(size) {
   const edge = worst
     ? `worst ${worst.ratio}:1 ${worst.selector} ${worst.edge} (${worst.inside} on ${worst.outside})`
     : 'no edge measured'
-  return `${viewport}: ${edge}, ${subjects} subjects, ${points} points, ${content} on content, ${undecided} undecided, ${lighter} lighter px, board ${board}`
+  const totals = `${viewport}: ${edge}, ${subjects} subjects, ${points} points, ${content} on content, ${undecided} undecided, ${lighter} lighter px, board ${board}`
+  return [totals, ...size.inkLines.map(lineSummary)].join(', ')
 }
 
 function statusOf({ failures, gaps, noSubject }) {

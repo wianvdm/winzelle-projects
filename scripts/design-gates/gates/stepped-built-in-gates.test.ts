@@ -26,6 +26,7 @@ const G6_STATES = [
   'map-business',
   'lightbox-first',
   'site-note-open',
+  'long-suburb',
 ]
 const SIZES_BY_STATE: Record<string, number[]> = { 'map-key-expanded': [390] }
 const sizesOf = (state: string) => SIZES_BY_STATE[state] ?? SIZES
@@ -307,6 +308,60 @@ const reflowedIn = (state: string, sizes = SIZES) =>
     return entry(size, { runs }, state)
   })
 
+// What the shipped long-suburb step reads from its field.
+const SUBURB = 'Lovemore Heights, Gqeberha'
+const wholeField = { value: SUBURB, scrollWidth: 240, clientWidth: 240 }
+
+// What a shipped step reads from a page that kept its state and from one that
+// lost it, and how it refuses the second.
+const openPage = {
+  kept: true,
+  lost: false,
+  refusal: 'is not open at width 1280',
+}
+const suburbPage = {
+  kept: wholeField,
+  lost: { ...wholeField, value: '' },
+  refusal: 'the suburb field does not hold the text at width 1280',
+}
+
+// The lightbox step also reads how wide its dialog is.
+const cleanDialog = {
+  scrollWidth: 390,
+  clientWidth: 390,
+  left: 0,
+  parts: [{ selector: '.wz-lb-tab', text: 'Close', left: 280, right: 378 }],
+}
+const asksForDialog = (state: string, expression: string) =>
+  state === 'lightbox-first' && expression.includes('scrollWidth')
+
+// A page that only answers what a step asks, to hold its widths to the
+// verdict's. `read` stands for what the step reads from the page.
+async function runShippedStep(
+  state: string,
+  read: (width: number, expression: string) => unknown,
+) {
+  const { steps } = await discover()
+  const step = steps.find(
+    (found: { file: string }) => found.file === `g06-${state}.mjs`,
+  )
+  const bySize = []
+  for (const size of step.sizes) {
+    let width = 0
+    const page = {
+      send: async (_method: string, params: { width: number }) => {
+        width = params.width
+      },
+      call: async (name: string) =>
+        name === 'reflow' ? inPage(width) : { rest: true, moving: [] },
+      evaluate: async (expression: string) => read(width, expression),
+    }
+    const result = await step.run(page, { size, state })
+    bySize.push(entry(size, result, state))
+  }
+  return bySize
+}
+
 describe.each(G6_STATES)('G6 in the state %s', (state) => {
   const reflowEntry = (size: number, result: unknown) =>
     entry(size, result, state)
@@ -454,47 +509,74 @@ describe.each(G6_STATES)('G6 in the state %s', (state) => {
     expect(gate.summary).toContain(`${state} at width 1920`)
   })
 
-  const cleanDialog = {
-    scrollWidth: 390,
-    clientWidth: 390,
-    left: 0,
-    parts: [{ selector: '.wz-lb-tab', text: 'Close', left: 280, right: 378 }],
-  }
-
-  // A page that only answers what the step asks, to hold its widths to the
-  // verdict's before the state exists on a real one.
-  async function runShippedStep(open: boolean) {
-    const { steps } = await discover()
-    const step = steps.find(
-      (found: { file: string }) => found.file === `g06-${state}.mjs`,
-    )
-    const bySize = []
-    for (const size of step.sizes) {
-      let width = 0
-      const page = {
-        send: async (_method: string, params: { width: number }) => {
-          width = params.width
-        },
-        call: async (name: string) =>
-          name === 'reflow' ? inPage(width) : { rest: true, moving: [] },
-        // The lightbox step also reads how wide its dialog is.
-        evaluate: async (expression: string) =>
-          expression.includes('scrollWidth') ? cleanDialog : open,
-      }
-      const result = await step.run(page, { size, state })
-      bySize.push(reflowEntry(size, result))
-    }
-    return bySize
-  }
+  const { kept, lost, refusal } =
+    state === 'long-suburb' ? suburbPage : openPage
 
   it('gets every reflow width from the shipped step', async () => {
-    const { gate } = run(g6, withOther(await runShippedStep(true)))
+    const shipped = await runShippedStep(state, (_width, expression) =>
+      asksForDialog(state, expression) ? cleanDialog : kept,
+    )
+    const { gate } = run(g6, withOther(shipped))
     expect(gate.status).toBe('pass')
   })
 
   it('refuses to measure a state that closed', async () => {
-    await expect(runShippedStep(false)).rejects.toThrow(
-      'is not open at width 1280',
+    await expect(runShippedStep(state, () => lost)).rejects.toThrow(refusal)
+  })
+})
+
+describe('the shipped long-suburb step', () => {
+  const suburbRuns = (read: (width: number, expression: string) => unknown) =>
+    runShippedStep('long-suburb', read)
+
+  // Runs what the step evaluates on a page that holds these fields.
+  const pageWith =
+    (fields: object[], shown = true) =>
+    (_width: number, expression: string) =>
+      new Function('document', 'window', `return ${expression}`)(
+        { querySelectorAll: () => fields },
+        { __probe: { shared: { isShown: () => shown } } },
+      )
+
+  it('measures one shown field that holds the text', async () => {
+    await expect(suburbRuns(pageWith([wholeField]))).resolves.toHaveLength(3)
+  })
+
+  it.each([
+    ['no field', pageWith([]), 'does not hold the text at width 1280'],
+    [
+      'a hidden field',
+      pageWith([wholeField], false),
+      'the suburb field is not shown at width 1280',
+    ],
+    [
+      'two fields',
+      pageWith([wholeField, wholeField]),
+      '2 suburb fields at width 1280',
+    ],
+  ])('refuses to measure %s', async (_case, read, message) => {
+    await expect(suburbRuns(read)).rejects.toThrow(message)
+  })
+
+  it('refuses to measure a suburb field that is gone', async () => {
+    await expect(suburbRuns(() => null)).rejects.toThrow(
+      'the suburb field does not hold the text at width 1280',
+    )
+  })
+
+  const cutBelow = (limit: number) => (width: number) =>
+    width < limit ? { ...wholeField, clientWidth: 170 } : wholeField
+
+  it('refuses a suburb cut off at 390px', async () => {
+    await expect(suburbRuns(cutBelow(391))).rejects.toThrow(
+      'the suburb is cut off in its field at width 390: 240px of text in 170px',
+    )
+  })
+
+  it('reports, and allows, a suburb cut off under 390px', async () => {
+    const bySize = await suburbRuns(cutBelow(390))
+    expect(JSON.stringify(bySize)).toContain(
+      '"width":320,"suburbField":{"scrollWidth":240,"clientWidth":170}',
     )
   })
 })
@@ -556,6 +638,7 @@ describe('steps for G4, G5, G6 and G10', () => {
     ['G5', 'lightbox-first'],
     ['G6', 'lightbox-first'],
     ['G10', 'lightbox-first'],
+    ['G6', 'long-suburb'],
   ]
 
   it.each(SHIPPED_STEPS)(

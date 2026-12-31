@@ -1,0 +1,90 @@
+/* ===== Our story (spec S5): the family sign-off ===== */
+
+.wz-signoff {
+  position: absolute;
+  top: 120px;
+  left: min(800px, calc(100% - 408px));
+  width: 360px;
+}
+
+.wz-signoff-note {
+  position: relative;
+  z-index: 2;
+  padding: 28px 28px 24px;
+  background: var(--color-wz-sheet);
+  border: var(--wz-hairline);
+  box-shadow: var(--shadow-wz-note);
+  transform: rotate(1.4deg);
+}
+
+/* The ruling repeats at the quote's 32px line height: one rule per line. */
+.wz-signoff-quote {
+  margin: 0;
+  font: italic 400 var(--text-wz-3) / 32px var(--font-wz-serif);
+  background-image: linear-gradient(
+    to bottom,
+    transparent 30px,
+    color-mix(in srgb, var(--color-wz-mist) 60%, transparent) 30px 31px,
+    transparent 31px
+  );
+  background-size: 100% 32px;
+}
+
+.wz-signoff-rule {
+  display: block;
+  width: 76px;
+  height: 8px;
+  margin-top: 20px;
+  color: var(--color-wz-navy);
+}
+
+.wz-signoff-signature {
+  margin: 6px 0 0;
+  font: italic 400 var(--text-wz-4) / 1.25 var(--font-wz-serif);
+}
+
+/* The motto on a pale slip tucked under the note's lower edge. */
+.wz-signoff-slip {
+  position: relative;
+  z-index: 1;
+  width: fit-content;
+  margin: -22px 0 0 120px;
+  padding: 22px 16px 9px;
+  background: var(--color-wz-tag-paper);
+  border: var(--wz-hairline);
+  box-shadow: var(--shadow-wz-note);
+  transform: rotate(2.5deg);
+}
+
+.wz-signoff-motto {
+  display: block;
+  font: italic 400 var(--text-wz-body) / 1.3 var(--font-wz-serif);
+}
+
+.wz-signoff-verse {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--text-wz-1);
+  color: var(--color-wz-steel);
+}
+
+/* One column: the note lies on the story sheet's lower edge, inset. */
+@media (max-width: 1099px) {
+  .wz-signoff {
+    position: relative;
+    top: auto;
+    left: auto;
+    width: auto;
+    max-width: 560px;
+    margin: -10px 10px 0;
+  }
+
+  .wz-signoff-note {
+    padding: 28px 20px 22px;
+    transform: none;
+  }
+
+  .wz-signoff-slip {
+    margin-left: 20px;
+  }
+}

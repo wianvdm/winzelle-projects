@@ -183,6 +183,7 @@ const STATE_MEASUREMENTS = [
     sizes: [1280, 1440, 390],
     gates: ['G6', 'G10'],
   },
+  { state: 'long-suburb', sizes: [1280, 1440, 390], gates: ['G6'] },
 ]
 
 const isFilled = (list) => Array.isArray(list) && list.length > 0

@@ -44,7 +44,7 @@ function linkSummary(link: HTMLElement) {
 }
 
 describe('Story', () => {
-  it('shows the sheet with both parts of the story and the pinned sign-off', () => {
+  it('shows the sheet with both parts of the story', () => {
     render(
       <PickStateProvider>
         <Story />
@@ -73,12 +73,6 @@ describe('Story', () => {
         'Thank you to every friend, colleague, family member and stranger who helped us along the way.',
       ),
     ).toBeDefined()
-
-    const signoff = screen.getByRole('complementary', { name: 'Sign-off' })
-    expect(signoff.querySelector('blockquote')?.textContent).toBe(
-      'Like Joshua crossing the Jordan, we are also faced with uncertainties but the Lord promised us that He will be with us all the way — we need to be “strong and courageous” (Josh 1:9) and He will never forsake us.',
-    )
-    expect(within(signoff).getByText('The Winzelle family')).toBeDefined()
   })
 
   it('sends the story message until a trade is picked, then names the trade', () => {

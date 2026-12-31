@@ -37,15 +37,28 @@ const LANDS = sampleOf([PAGE], [landing], [landing])
 const INSTANT = sampleOf([PAGE])
 const STILL = sampleOf()
 
-type Box = { x: number; y: number; w: number; h: number }
+type Box = { x: number; y: number; w: number; h: number; shown: boolean }
 type Boxes = Record<string, Box[]>
 
-const box = (y: number, h: number): Box => ({ x: 0, y, w: 400, h })
-const sheetAt = (x: number, y: number): Box => ({ x, y, w: 700, h: 1200 })
+const box = (y: number, h: number): Box => ({
+  x: 0,
+  y,
+  w: 400,
+  h,
+  shown: true,
+})
+const sheetAt = (x: number, y: number): Box => ({
+  x,
+  y,
+  w: 700,
+  h: 1200,
+  shown: true,
+})
 
 // The tray before a press and after one that shortens the status line by 21px.
 const BEFORE: Boxes = {
   '.wz-opening': [box(0, 700)],
+  '.wz-docket': [box(620, 180)],
   '#wz-what-title': [box(730, 30)],
   '.wz-tray-how': [box(766, 42)],
   '.wz-symptom-lead:not(.wz-tiles-lead)': [box(822, 20)],
@@ -272,6 +285,16 @@ const WRONG_PLACES: [string, Boxes, string][] = [
     '.wz-tile',
   ],
   [
+    'the docket grew and the tray did not follow',
+    moved('.wz-docket', [box(620, 200)]),
+    '.wz-docket',
+  ],
+  [
+    'the docket moved sideways',
+    moved('.wz-docket', [{ ...box(620, 180), x: 8 }]),
+    '.wz-docket',
+  ],
+  [
     'the status line moved down',
     moved('.wz-symptom-status', [box(1029, 42)]),
     '.wz-symptom-status',
@@ -445,6 +468,26 @@ describe("G19's slips step", () => {
     const after = { ...STACKED_AFTER, '#wz-panel': [sheetAt(0, 1500)] }
     await expect(run(stacked(after)).result).rejects.toThrow(
       `${AFTER_PRESS}#wz-panel changed place or size`,
+    )
+  })
+
+  // The same before and after, so each would count as unmoved.
+  it.each<[string, Box[], string]>([
+    ['hidden', [{ ...box(620, 180), shown: false }], 'is not one shown box'],
+    ['without a height', [box(620, 0)], 'is not one shown box'],
+    ['without a width', [{ ...box(620, 180), w: 0 }], 'is not one shown box'],
+    ['doubled', [box(620, 180), box(820, 180)], 'is not one shown box'],
+    ['gone', [], 'is not on the page as before'],
+  ])('throws when the docket is %s all along', async (_case, docket, says) => {
+    const attempts = [
+      {
+        ...CHOOSE,
+        before: { ...BEFORE, '.wz-docket': docket },
+        after: { ...AFTER, '.wz-docket': docket },
+      },
+    ]
+    await expect(run({ attempts }).result).rejects.toThrow(
+      `${AFTER_PRESS}.wz-docket ${says}`,
     )
   })
 
