@@ -81,21 +81,23 @@ function stepFailures(links, step) {
 }
 
 // The link quotes a caption only once a photo is open.
+const quotesCaption = (link) =>
+  link.message.startsWith(PHOTO_OPENING) &&
+  !link.message.startsWith(UNNAMED_PHOTO)
+
+// An open photo must not cost any other link its message or its place.
 function lightboxFailures(links) {
-  const quoting = links.filter(
-    (link) =>
-      link.message.startsWith(PHOTO_OPENING) &&
-      !link.message.startsWith(UNNAMED_PHOTO),
-  )
-  if (!quoting.length)
-    return [
-      {
-        selector: '#wz-lightbox',
-        text: '',
-        reason: 'with a photo open: no link quotes its caption',
-      },
-    ]
-  return endingFailures(quoting, 'with a photo open')
+  const when = 'with a photo open'
+  const failures = stepFailures(links, { when, general: DEFAULT_MESSAGE })
+  if (links.some(quotesCaption)) return failures
+  return [
+    ...failures,
+    {
+      selector: '#wz-lightbox',
+      text: '',
+      reason: `${when}: no link quotes its caption`,
+    },
+  ]
 }
 
 export default {
