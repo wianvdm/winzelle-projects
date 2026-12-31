@@ -1,4 +1,6 @@
 const MAX_OFFSET_PX = 2
+// What the open site note hides with Roofs chosen, at 1280 and at 1440.
+const MAX_UNDER_SITE_NOTE = 2
 const NO_RESULT = { pins: [], misplaced: [], unpositioned: [] }
 
 function staticHosts(result) {
@@ -8,24 +10,41 @@ function staticHosts(result) {
   return [...new Set([...result.unpositioned, ...fromPins])]
 }
 
+const subjectOf = (pin) => `${pin.selector}${pin.pseudo}`
+
+const isExcused = (pin) => pin.covered && pin.underSiteNote === true
+
+const isCovered = (pin) => pin.covered && !isExcused(pin)
+
 function pinProblems(pin) {
   const problems = []
   if (Math.abs(pin.offset) > MAX_OFFSET_PX)
     problems.push(
       `pin centre is ${pin.offset}px from the middle of the top edge (limit ${MAX_OFFSET_PX}px)`,
     )
-  if (pin.covered)
+  if (isCovered(pin))
     problems.push(
       `pin centre is covered: ${pin.reason || `hit ${pin.hit || 'nothing'}`}`,
     )
   return problems
 }
 
+// The open site note may hide a few pins of the page below it, no more.
+function siteNoteFailures(pins) {
+  const excused = pins.filter(isExcused)
+  if (excused.length <= MAX_UNDER_SITE_NOTE) return []
+  return excused.map((pin) => ({
+    selector: pin.selector,
+    subject: subjectOf(pin),
+    reason: `pin is one of ${excused.length} under the open site note (limit ${MAX_UNDER_SITE_NOTE})`,
+  }))
+}
+
 function entryFailures(entry) {
   const pins = entry.pins.flatMap((pin) =>
     pinProblems(pin).map((reason) => ({
       selector: pin.selector,
-      subject: `${pin.selector}${pin.pseudo}`,
+      subject: subjectOf(pin),
       reason,
     })),
   )
@@ -37,7 +56,8 @@ function entryFailures(entry) {
     selector: item.selector,
     reason: `.wz-pin::before is no pin on the top edge (top ${item.top}, ${item.width} by ${item.height})`,
   }))
-  return [...pins, ...unpositioned, ...misplaced].map(
+  const underSiteNote = siteNoteFailures(entry.pins)
+  return [...pins, ...underSiteNote, ...unpositioned, ...misplaced].map(
     ({ selector, subject = selector, reason }) => ({
       selector,
       text: `${entry.step} / ${entry.state}: ${subject}`,
@@ -63,14 +83,16 @@ function worstPin(pins) {
 }
 
 function summarise(entry) {
+  const underSiteNote = entry.pins.filter(isExcused).map(subjectOf)
   return {
     state: entry.state,
     viewport: entry.viewport,
     pins: entry.pins.length,
     worstOffset: worstPin(entry.pins)?.offset ?? null,
-    covered: entry.pins.filter((pin) => pin.covered).length,
+    covered: entry.pins.filter(isCovered).length,
     unpositioned: staticHosts(entry).length,
     behindModal: entry.pins.filter((pin) => pin.behindModal).length,
+    ...(underSiteNote.length && { underSiteNote }),
   }
 }
 
@@ -84,12 +106,22 @@ function summaryLine(entries, measured) {
       })),
     ),
   )
+  const underSiteNote = measured.flatMap((run) =>
+    (run.underSiteNote || []).map(
+      (subject) => `${run.state} ${run.viewport} ${subject}`,
+    ),
+  )
   const total = (field) => measured.reduce((sum, run) => sum + run[field], 0)
   return [
     `${entries.length} runs, ${Math.min(...counts)} to ${Math.max(...counts)} pins`,
     worst ? `worst offset ${worst.offset}px (${worst.where})` : 'no pin',
     `${total('covered')} covered`,
     `${total('unpositioned')} unpositioned`,
+    ...(underSiteNote.length
+      ? [
+          `${underSiteNote.length} under the open site note, cover not judged (${underSiteNote.join(', ')})`,
+        ]
+      : []),
   ].join('; ')
 }
 

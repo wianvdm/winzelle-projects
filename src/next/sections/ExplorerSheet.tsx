@@ -11,16 +11,20 @@ import {
   type TradeId,
   type TradePart,
 } from '../../content/next/index.ts'
+import { siteNotes } from '../../content/next/site-notes.ts'
 import { drawingsByTrade } from '../drawings/index.ts'
 import { usePickState } from '../pick-state.tsx'
 import { buildWhatsAppLink, messageFor } from '../whatsapp.ts'
 import { PhotoPrint } from './Lightbox.tsx'
+import { SiteNote } from './SiteNote.tsx'
 import { STICKY_CLEARANCE_PX } from './StickyBar.tsx'
 import { TracingFilm } from './TracingFilm.tsx'
 
 export const PANEL_ID = 'wz-panel'
 const PANEL_WHATSAPP_ID = 'wz-panel-wa'
 const PANEL_NAME_ID = 'wz-panel-name'
+/** Room left over the drawing when the site note brings it into view. */
+const DRAWING_CLEARANCE_PX = 12
 
 /** Below this the sheet stacks under the tiles and the key under the drawing. */
 export const ONE_COLUMN_QUERY = '(max-width: 1099px)'
@@ -61,6 +65,17 @@ function revealDrawing(frame: HTMLElement | null) {
   if (overhang > 0 && box.top - overhang >= STICKY_CLEARANCE_PX) {
     window.scrollBy({ top: overhang, behavior: scrollBehavior() })
   }
+}
+
+/** The site note lies below the drawing it points at, at every width. */
+function bringDrawingIntoView(frame: HTMLElement | null) {
+  if (!frame) return
+  const box = frame.getBoundingClientRect()
+  if (box.top >= 0 && box.bottom <= window.innerHeight) return
+  window.scrollTo({
+    top: Math.max(0, window.scrollY + box.top - DRAWING_CLEARANCE_PX),
+    behavior: scrollBehavior(),
+  })
 }
 
 function isTouchClick(event: MouseEvent): boolean {
@@ -170,7 +185,7 @@ function usePartState(tradeId: TradeId) {
 /**
  * Explorer sheet (spec S3, #wz-panel): the open trade's name, line and
  * WhatsApp action, the drawing with its markers and key, what the job
- * involves, and a matching photo.
+ * involves, a matching photo, and the site note for the trades that have one.
  */
 export function ExplorerSheet() {
   const pickState = usePickState()
@@ -198,13 +213,21 @@ export function ExplorerSheet() {
         hot: holding ? current.hot : null,
       })),
     )
-    if (holding) revealDrawing(frameRef.current)
+    return holding
+  }
+  const pressPart = (letter: string) => {
+    if (toggleHeld(letter)) revealDrawing(frameRef.current)
   }
   // Touch has no pointer leave, so a tapped key row would stay lit; only the
   // held state shows.
   const pressKey = (letter: string, event: MouseEvent) => {
+    pressPart(letter)
+    if (isTouchClick(event)) setHot(null)
+  }
+  const pressNotePart = (letter: string, event: MouseEvent) => {
     toggleHeld(letter)
     if (isTouchClick(event)) setHot(null)
+    bringDrawingIntoView(frameRef.current)
   }
 
   return (
@@ -254,7 +277,7 @@ export function ExplorerSheet() {
           highlight={held}
           hot={hot}
           onPartHover={setHot}
-          onPartPress={toggleHeld}
+          onPartPress={pressPart}
         />
       </div>
 
@@ -273,7 +296,13 @@ export function ExplorerSheet() {
         ))}
       </ol>
 
-      <div className="wz-panel-foot">
+      <div
+        className={
+          siteNotes[trade.id]
+            ? 'wz-panel-foot wz-foot-with-note'
+            : 'wz-panel-foot'
+        }
+      >
         <div>
           <h4 className="wz-involves-label">
             {whatNeedsDoing.involvesHeading}
@@ -283,6 +312,14 @@ export function ExplorerSheet() {
         <div className="wz-panel-media" data-wz-set="panel">
           <PanelMedia trade={trade} />
         </div>
+        <SiteNote
+          tradeId={trade.id}
+          held={held}
+          hot={hot}
+          onHot={setHot}
+          onPress={pressNotePart}
+          onRelease={release}
+        />
       </div>
     </div>
   )

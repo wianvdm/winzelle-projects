@@ -1,5 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+// @ts-expect-error jsdom ships no type declarations
+import { JSDOM } from 'jsdom'
 import { describe, expect, it } from 'vitest'
 
 import gate, { type G16Entry, type G16Pin } from './g16-pins.mjs'
@@ -14,6 +16,7 @@ function pin(overrides: Partial<G16Pin> = {}): G16Pin {
     covered: false,
     hit: null,
     behindModal: false,
+    underSiteNote: false,
     ...overrides,
   }
 }
@@ -134,6 +137,225 @@ describe('G16 Pins', () => {
     expect(result.summary).toBe(
       '2 runs, 1 to 2 pins; worst offset -0.5px (work-filtered 390 aside); 0 covered; 0 unpositioned',
     )
+  })
+})
+
+const underNote = (selector: string, overrides: Partial<G16Pin> = {}) =>
+  pin({
+    selector,
+    covered: true,
+    hit: '#wz-site-body',
+    underSiteNote: true,
+    ...overrides,
+  })
+
+describe('G16 verdict on pins under the open site note', () => {
+  it('passes two, counts them apart from the covered and names them', () => {
+    const result = verdict(
+      entry({ pins: [underNote('#a'), underNote('#b')] }, 'site-note-open'),
+    )
+
+    expect(result.status).toBe('pass')
+    expect(result.measured?.[0]).toMatchObject({
+      pins: 2,
+      covered: 0,
+      underSiteNote: ['#a::before', '#b::before'],
+    })
+    expect(result.summary).toContain(
+      '0 covered; 0 unpositioned; 2 under the open site note, cover not judged (site-note-open 390 #a::before, site-note-open 390 #b::before)',
+    )
+  })
+
+  it('fails three in one run and names each', () => {
+    const pins = ['#a', '#b', '#c'].map((selector) => underNote(selector))
+
+    const result = verdict(entry({ pins }))
+
+    expect(result.status).toBe('fail')
+    expect(result.failures.map(({ selector }) => selector)).toEqual([
+      '#a',
+      '#b',
+      '#c',
+    ])
+    expect(result.failures[0].reason).toBe(
+      'pin is one of 3 under the open site note (limit 2)',
+    )
+  })
+
+  it('counts each run on its own', () => {
+    const pins = [underNote('#a'), underNote('#b')]
+
+    expect(verdict(entry({ pins }), entry({ pins })).status).toBe('pass')
+  })
+
+  it('still judges the offset', () => {
+    const result = verdict(entry({ pins: [underNote('#a', { offset: 2.1 })] }))
+
+    expect(result.failures).toHaveLength(1)
+    expect(result.failures[0].reason).toContain('2.1px from the middle')
+  })
+})
+
+const inPageSource = readFileSync(
+  resolve(process.cwd(), 'scripts/design-gates/inpage/g16-pins.js'),
+  'utf8',
+)
+
+const PIN_STYLE = {
+  content: '""',
+  display: 'block',
+  position: 'absolute',
+  boxSizing: 'border-box',
+  width: '16px',
+  height: '16px',
+  left: '42px',
+  top: '-8px',
+  borderTopLeftRadius: '50%',
+  borderTopRightRadius: '50%',
+  borderBottomRightRadius: '50%',
+  borderBottomLeftRadius: '50%',
+  translate: 'none',
+  rotate: 'none',
+  scale: 'none',
+  transform: 'none',
+  transformOrigin: '8px 8px',
+}
+
+/** jsdom has no DOMMatrix. Nothing in the fixture is transformed. */
+class IdentityMatrix {
+  m11 = 1
+  m12 = 0
+  m21 = 0
+  m22 = 1
+  translate() {
+    return this
+  }
+  multiply() {
+    return this
+  }
+  transformPoint(point: { x: number; y: number }) {
+    return point
+  }
+}
+
+const HOST_BOX = { left: 0, right: 100, top: 100, bottom: 140 }
+
+interface Cover {
+  /** The pin's host; every other host is left without a pin. */
+  host: string
+  /** What the hit test at the pin's centre finds. */
+  hit: string
+  open?: boolean
+  position?: 'absolute' | 'relative'
+}
+
+/** Runs the real in-page script; layout and hit testing are stubbed. */
+async function measure({
+  host,
+  hit,
+  open = true,
+  position = 'absolute',
+}: Cover): Promise<G16Pin> {
+  const { window } = new JSDOM(
+    `<div id="wz-panel">
+      <div id="sheet-print"></div>
+      <div class="wz-site-note" data-open="${open}" style="position: ${position}">
+        <button id="strip"></button><p id="note-text"></p>
+      </div>
+    </div>
+    <div id="page-print"></div>
+    <div id="other"></div>`,
+    { runScripts: 'outside-only' },
+  )
+  const { document } = window
+  const pinned = document.querySelector(host)
+  pinned.style.cssText =
+    'position: relative; box-sizing: border-box; width: 100px; height: 40px'
+  pinned.getBoundingClientRect = () => HOST_BOX
+  document.elementFromPoint = () => document.querySelector(hit)
+  const queryAll = document.querySelectorAll.bind(document)
+  document.querySelectorAll = (selector: string) =>
+    selector === ':modal' ? [] : queryAll(selector)
+  const computedStyle = window.getComputedStyle.bind(window)
+  window.getComputedStyle = (element: unknown, pseudo?: string) => {
+    if (!pseudo) {
+      const style = computedStyle(element)
+      return new Proxy(style, {
+        get: (target, name) =>
+          name in PIN_STYLE && !target[name] ? 'none' : target[name],
+      })
+    }
+    const hasPin = element === pinned && pseudo === '::before'
+    return hasPin ? PIN_STYLE : { content: 'none' }
+  }
+  window.DOMMatrix = IdentityMatrix
+  window.scrollTo = () => {}
+  const functions: { measurePins?: () => Promise<G16Entry['result']> } = {}
+  window.__probe = {
+    shared: {
+      isShown: () => true,
+      selectorOf: (element: { id: string }) => `#${element.id}`,
+      round: (value: number) => value,
+      frame: async () => {},
+    },
+    extend: (_name: string, added: object) => Object.assign(functions, added),
+  }
+  window.eval(inPageSource)
+  const { pins } = await functions.measurePins!()
+  expect(pins).toHaveLength(1)
+  return pins[0]
+}
+
+describe('G16 in-page cover by the site note', () => {
+  it.each(['#strip', '#note-text'])(
+    'reports a page pin under %s of the open, hanging note, still as covered',
+    async (hit) => {
+      const measured = await measure({ host: '#page-print', hit })
+
+      expect(measured).toMatchObject({
+        covered: true,
+        hit,
+        underSiteNote: true,
+      })
+      expect(verdict(entry({ pins: [measured] })).status).toBe('pass')
+    },
+  )
+
+  it.each<[string, Cover]>([
+    ['a pin of the sheet', { host: '#wz-panel', hit: '#other' }],
+    [
+      "a pin of the sheet's print under the note",
+      { host: '#sheet-print', hit: '#note-text' },
+    ],
+    [
+      'a pin under the folded note',
+      { host: '#page-print', hit: '#strip', open: false },
+    ],
+    [
+      'a pin under the open note in the flow',
+      { host: '#page-print', hit: '#note-text', position: 'relative' },
+    ],
+    [
+      "a print's pin under another element while the note is open",
+      { host: '#page-print', hit: '#other' },
+    ],
+  ])('fails %s', async (_name, cover) => {
+    const measured = await measure(cover)
+
+    expect(measured).toMatchObject({
+      covered: true,
+      hit: cover.hit,
+      underSiteNote: false,
+    })
+    const result = verdict(entry({ pins: [measured] }))
+    expect(result.status).toBe('fail')
+    expect(result.failures[0].reason).toContain(cover.hit)
+  })
+
+  it('reports a pin that nothing covers as such', async () => {
+    const measured = await measure({ host: '#page-print', hit: '#page-print' })
+
+    expect(measured).toMatchObject({ covered: false, underSiteNote: false })
   })
 })
 
