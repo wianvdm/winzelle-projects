@@ -304,7 +304,7 @@ describe('Scrolling after a tile press', () => {
   })
 })
 
-/** Stands in for the symptom slips, which are not on the page yet. */
+/** Drives the slip hook alone; the slips themselves are in slips.test.tsx. */
 function SlipProbe() {
   const pressSlip = useSlipPress()
   const { symptomId } = usePickState()

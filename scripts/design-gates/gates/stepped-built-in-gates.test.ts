@@ -8,7 +8,7 @@ import { finalise, gateOutcome, REFLOW_WIDTHS } from '../gates.mjs'
 import { discover } from '../probe.mjs'
 
 const SIZES = [1280, 1440, 390]
-const G5_STATES = ['film-pulled', 'job-note-open']
+const G5_STATES = ['film-pulled', 'job-note-open', 'slip-chosen']
 const G10_STATES = [...G5_STATES, 'site-note-open']
 const G6_STATES = ['job-note-open', 'site-note-open']
 
@@ -505,6 +505,20 @@ describe('steps for G4, G5, G6 and G10', () => {
           gate,
           sizes: SIZES,
           states: ['film-pulled'],
+        }),
+      )
+    },
+  )
+
+  it.each(['G5', 'G10'])(
+    'ships the %s step for slip-chosen at three sizes',
+    async (gate) => {
+      const found = await discover()
+      expect(found.steps).toContainEqual(
+        expect.objectContaining({
+          gate,
+          sizes: SIZES,
+          states: ['slip-chosen'],
         }),
       )
     },

@@ -1,0 +1,86 @@
+/* Symptom slips (spec S3), in the tray above the tiles. The pin is the shared
+   small one. Tilts live here because the CSP forbids inline styles. */
+
+.wz-symptom-slips {
+  margin-top: 14px;
+}
+
+.wz-symptom-lead {
+  margin: 0 0 12px;
+  color: var(--color-wz-navy);
+  font: 600 var(--text-wz-1) / 1.3 var(--font-wz-serif);
+}
+
+.wz-symptom-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.wz-symptom-slip {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 8px 10px;
+  color: var(--color-wz-navy);
+  font: 600 var(--text-wz-1) / 1.25 var(--font-wz-serif);
+  text-align: center;
+  background: var(--color-wz-tag-paper);
+  border: 1px solid var(--color-wz-steel);
+  box-shadow: var(--shadow-wz-note);
+  cursor: pointer;
+  transform: rotate(var(--tilt));
+  transition: transform 120ms ease;
+}
+
+.wz-symptom-slip:nth-child(1) {
+  --tilt: -1.4deg;
+}
+.wz-symptom-slip:nth-child(2) {
+  --tilt: 1.2deg;
+}
+.wz-symptom-slip:nth-child(3) {
+  --tilt: 1.6deg;
+}
+.wz-symptom-slip:nth-child(4) {
+  --tilt: -1.2deg;
+}
+.wz-symptom-slip:nth-child(5) {
+  --tilt: 0.6deg;
+  grid-column: 1 / -1;
+}
+
+@media (hover: hover) {
+  .wz-symptom-slip:hover {
+    background: var(--color-wz-sheet);
+    transform: rotate(var(--tilt)) translateY(-2px);
+  }
+}
+
+/* After hover, so a pressed slip under the pointer stays navy. */
+.wz-symptom-slip[aria-pressed='true'] {
+  color: #ffffff;
+  background: var(--color-wz-navy);
+  border-color: var(--color-wz-navy);
+  box-shadow: none;
+}
+
+.wz-symptom-status {
+  margin: 10px 0 0;
+  color: var(--color-wz-navy);
+  font: 400 var(--text-wz-1) / 1.4 var(--font-wz-serif);
+}
+
+.wz-tiles-lead {
+  margin: 16px 0 0;
+}
+
+/* A slip press also points Our work, further down, at the trade. Its tags snap
+   there, so the landing drawing is the one thing the press moves (G19). Only
+   while the slip keeps focus: a press on a tag itself still eases. Safari does
+   not focus a clicked button, so there the tags still ease, out of sight. */
+.wz-home:has(.wz-symptom-slip[aria-pressed='true']:focus) .wz-tag {
+  transition: none;
+}

@@ -31,6 +31,7 @@ function entry(size: number, result: Partial<G17Result> = {}): G17Entry {
     result: {
       subjects: [{ selector: 'div.sheet' }],
       points: [point()],
+      undecided: [],
       lighter: { count: 0, positions: [] },
       board: '#b2c5d6',
       ...result,
@@ -45,6 +46,13 @@ const at1280 = (result: Partial<G17Result>) =>
   verdict(entry(1280, result), entry(1440), entry(390))
 
 const nothing = { subjects: [], points: [] }
+
+const undecided = (edge: string, pinDistance: number | null = null) => ({
+  id: 1,
+  selector: 'div.sheet',
+  edge,
+  pinDistance,
+})
 
 describe('G17 Board contrast', () => {
   it.each([
@@ -124,6 +132,37 @@ describe('G17 Board contrast', () => {
       points: [point({ ratio: 1.2 }), onContent('top')],
     })
     expect(result.status).toBe('fail')
+  })
+
+  it('counts the points no window settled, per size', () => {
+    const result = at1280({
+      undecided: [undecided('left'), undecided('left')],
+    })
+    expect(result.status).toBe('pass')
+    expect(result.measured.map((size) => size.undecided)).toEqual([2, 0, 0])
+    expect(result.summary).toContain('0 on content, 2 undecided')
+  })
+
+  it('cannot pass with an edge of only undecided points, and names it', () => {
+    const result = at1280({ undecided: [undecided('bottom')] })
+    expect(result.status).toBe('unknown')
+    expect(result.summary).toContain(
+      '1280: no counted point on div.sheet bottom',
+    )
+  })
+
+  it('keeps a failure beside an edge of only undecided points', () => {
+    const result = at1280({
+      points: [point({ ratio: 1.2 })],
+      undecided: [undecided('bottom')],
+    })
+    expect(result.status).toBe('fail')
+  })
+
+  it('asks no counted point of an undecided point beside a pin', () => {
+    const result = at1280({ undecided: [undecided('bottom', 0)] })
+    expect(result.status).toBe('pass')
+    expect(result.measured[0].undecided).toBe(1)
   })
 
   it('judges every entry of a size', () => {
