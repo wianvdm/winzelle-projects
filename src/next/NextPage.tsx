@@ -58,6 +58,36 @@ function useGeneralWhatsAppHref(): string {
   return buildWhatsAppLink(message)
 }
 
+/** The one noise filter every paper grain on the page points at. */
+function GrainDefs() {
+  return (
+    <svg className="wz-defs" aria-hidden="true" focusable="false">
+      <filter
+        id="wz-paper-noise"
+        x="0%"
+        y="0%"
+        width="100%"
+        height="100%"
+        colorInterpolationFilters="sRGB"
+      >
+        <feTurbulence
+          type="fractalNoise"
+          baseFrequency="0.78"
+          numOctaves="3"
+          seed="14"
+          stitchTiles="stitch"
+          result="noise"
+        />
+        <feColorMatrix
+          type="matrix"
+          in="noise"
+          values="0 0 0 0 0.06  0 0 0 0 0.18  0 0 0 0 0.27  0 0 0 0.025 0"
+        />
+      </filter>
+    </svg>
+  )
+}
+
 /** The page inside its pick state, which the trade tiles set. */
 export function HomeBoard() {
   const whatsappHref = useGeneralWhatsAppHref()
@@ -65,6 +95,7 @@ export function HomeBoard() {
 
   return (
     <div className="wz-home">
+      <GrainDefs />
       <LightboxProvider>
         <StickyBar
           whatsappHref={whatsappHref}
