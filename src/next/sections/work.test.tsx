@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs'
 import {
+  act,
   cleanup,
   createEvent,
   fireEvent,
@@ -31,8 +32,13 @@ import {
 } from '../../content/next/index.ts'
 import { drawingsByTrade } from '../drawings/index.ts'
 import { HomeBoard } from '../NextPage.tsx'
-import { PickStateProvider } from '../pick-state.tsx'
-import { buildWhatsAppLink, photoMessage, workMessage } from '../whatsapp.ts'
+import { PickStateProvider, usePickState } from '../pick-state.tsx'
+import {
+  buildWhatsAppLink,
+  photoMessage,
+  withSuburb,
+  workMessage,
+} from '../whatsapp.ts'
 
 const TOTAL_PRINTS = workPhotos.length
 
@@ -121,6 +127,69 @@ function lightboxCaption(): string {
 
 function lightboxCount(): string {
   return dialog().querySelector('.wz-lb-count')?.textContent ?? ''
+}
+
+function lightboxPart(selector: string): HTMLElement {
+  return dialog().querySelector(selector) as HTMLElement
+}
+
+function lightboxButton(name: string): HTMLElement {
+  return within(dialog()).getByRole('button', { name })
+}
+
+function openFirstPrint() {
+  renderPage()
+  fireEvent.click(openerFor(board(), photoCaption(workPhotos[0])))
+}
+
+interface Point {
+  x: number
+  y?: number
+  pointerType?: string
+  isPrimary?: boolean
+}
+
+/**
+ * jsdom has no PointerEvent, so fireEvent.pointer* drops pointerType and
+ * isPrimary: they are set on a plain event here.
+ */
+function pointer(type: string, target: Element, point: Point) {
+  const { x, y = 0, pointerType = 'touch', isPrimary = true } = point
+  const event = new MouseEvent(type, {
+    bubbles: true,
+    clientX: x,
+    clientY: y,
+  })
+  Object.defineProperties(event, {
+    pointerType: { value: pointerType },
+    isPrimary: { value: isPrimary },
+  })
+  fireEvent(target, event)
+}
+
+function swipe(from: Point, to: Point) {
+  const print = lightboxPart('.wz-lb-print')
+  pointer('pointerdown', print, from)
+  pointer('pointerup', print, to)
+}
+
+/** A mouse press and its click, where they started. */
+function click(target: Element) {
+  pointer('pointerdown', target, { x: 0, pointerType: 'mouse' })
+  pointer('pointerup', target, { x: 0, pointerType: 'mouse' })
+  fireEvent.click(target)
+}
+
+/**
+ * A finger or a pen down and up again on the screen, with no click. False
+ * when the touchend was cancelled.
+ */
+function tap(target: Element, from: Point, to: Point = from): boolean {
+  pointer('pointerdown', target, from)
+  pointer('pointerup', target, to)
+  return fireEvent.touchEnd(target, {
+    changedTouches: [{ clientX: to.x, clientY: to.y ?? 0 }],
+  })
 }
 
 describe('Our work board', () => {
@@ -288,9 +357,7 @@ describe('Lightbox', () => {
     fireEvent.click(opener)
 
     expect(dialog().open).toBe(true)
-    expect(document.activeElement?.getAttribute('aria-label')).toBe(
-      'Close photo',
-    )
+    expect(document.activeElement).toBe(lightboxButton('Close'))
     expect(lightboxCaption()).toBe(photoCaption(photo))
     expect(lightboxCount()).toBe(`1 of ${TOTAL_PRINTS}`)
     expect(within(dialog()).getByRole('img').getAttribute('alt')).toBe(
@@ -324,92 +391,170 @@ describe('Lightbox', () => {
     expect(lightboxCaption()).toBe(photoCaption(workPhotos[TOTAL_PRINTS - 1]))
   })
 
-  it('pages on a swipe of 50px or more, and not on a shorter one', () => {
-    renderPage()
-    fireEvent.click(openerFor(board(), photoCaption(workPhotos[0])))
-    const inner = dialog().querySelector('.wz-lb-inner') as HTMLElement
+  it('pages on a sideways swipe of 40px or more on the print', () => {
+    openFirstPrint()
+    const [first, second] = workPhotos.map(photoCaption)
 
-    fireEvent.pointerDown(inner, { clientX: 300 })
-    fireEvent.pointerUp(inner, { clientX: 260 })
+    swipe({ x: 300 }, { x: 261 })
+    expect(lightboxCaption()).toBe(first)
+    swipe({ x: 300 }, { x: 260 })
+    expect(lightboxCaption()).toBe(second)
+    swipe({ x: 260 }, { x: 300, pointerType: 'pen' })
+    expect(lightboxCaption()).toBe(first)
+  })
+
+  it('ignores a vertical drag, a mouse and a second finger', () => {
+    openFirstPrint()
+    const first = photoCaption(workPhotos[0])
+
+    swipe({ x: 300 }, { x: 250, y: 51 })
+    swipe({ x: 300, pointerType: 'mouse' }, { x: 100 })
+    expect(lightboxCaption()).toBe(first)
+
+    const print = lightboxPart('.wz-lb-print')
+    pointer('pointerdown', print, { x: 300 })
+    pointer('pointerdown', print, { x: 320, isPrimary: false })
+    pointer('pointerup', print, { x: 100 })
+    expect(lightboxCaption()).toBe(first)
+  })
+
+  it('forgets a swipe the browser takes over', () => {
+    openFirstPrint()
+    const print = lightboxPart('.wz-lb-print')
+
+    pointer('pointerdown', print, { x: 300 })
+    pointer('pointercancel', print, { x: 250 })
+    pointer('pointerup', print, { x: 100 })
     expect(lightboxCaption()).toBe(photoCaption(workPhotos[0]))
+  })
 
-    fireEvent.pointerDown(inner, { clientX: 300 })
-    fireEvent.pointerUp(inner, { clientX: 200 })
-    expect(lightboxCaption()).toBe(photoCaption(workPhotos[1]))
-    // The click that ends a mouse drag does not close the photo.
-    fireEvent.click(inner)
+  it.each(['touch', 'pen'])(
+    'closes on a %s tap of the wash without a click, also after a swipe',
+    (pointerType) => {
+      renderPage()
+      const opener = openerFor(board(), photoCaption(workPhotos[0]))
+
+      fireEvent.click(opener)
+      tap(dialog(), { x: 0, pointerType })
+      expect(dialog().open).toBe(false)
+
+      fireEvent.click(opener)
+      swipe({ x: 300, pointerType }, { x: 200, pointerType })
+      expect(lightboxCount()).toBe(`2 of ${TOTAL_PRINTS}`)
+      tap(dialog(), { x: 0, pointerType })
+      expect(dialog().open).toBe(false)
+    },
+  )
+
+  it('does not close a wash tap on pointerup alone', () => {
+    openFirstPrint()
+
+    pointer('pointerdown', dialog(), { x: 0 })
+    pointer('pointerup', dialog(), { x: 0 })
     expect(dialog().open).toBe(true)
-
-    fireEvent.pointerDown(inner, { clientX: 200 })
-    fireEvent.pointerUp(inner, { clientX: 300 })
-    expect(lightboxCaption()).toBe(photoCaption(workPhotos[0]))
   })
 
-  it('closes from the backdrop on the first tap after a touch swipe', () => {
-    renderPage()
-    fireEvent.click(openerFor(board(), photoCaption(workPhotos[0])))
-    const inner = dialog().querySelector('.wz-lb-inner') as HTMLElement
-
-    // A touch swipe pages and emits no click, so it must not latch the drag
-    // flag for this open's first backdrop tap.
-    fireEvent.pointerDown(inner, { clientX: 300, pointerType: 'touch' })
-    fireEvent.pointerUp(inner, { clientX: 200, pointerType: 'touch' })
-    expect(lightboxCount()).toBe(`2 of ${TOTAL_PRINTS}`)
-
-    // Touch browsers may swallow the click after a swipe gesture, so the
-    // first tap closes on pointerup without waiting for a click.
-    fireEvent.pointerDown(inner, { clientX: 200, pointerType: 'touch' })
-    fireEvent.pointerUp(inner, { clientX: 200, pointerType: 'touch' })
-    expect(dialog().open).toBe(false)
-
-    // When a click does arrive, the tap that sent it still closes.
-    fireEvent.click(openerFor(board(), photoCaption(workPhotos[1])))
-    fireEvent.pointerDown(inner, { clientX: 300, pointerType: 'touch' })
-    fireEvent.pointerUp(inner, { clientX: 200, pointerType: 'touch' })
-    fireEvent.pointerDown(inner, { clientX: 200, pointerType: 'touch' })
-    fireEvent.click(inner)
-    expect(dialog().open).toBe(false)
-  })
-
-  it('cancels the click a touch tap on the backdrop would send to the page', () => {
-    renderPage()
-    fireEvent.click(openerFor(board(), photoCaption(workPhotos[0])))
-    const inner = dialog().querySelector('.wz-lb-inner') as HTMLElement
+  it('cancels the touchend of a wash tap, so no click reaches the page', () => {
+    openFirstPrint()
 
     // fireEvent returns false when a handler called preventDefault.
-    expect(fireEvent.touchEnd(inner)).toBe(false)
-    expect(
-      fireEvent.touchEnd(dialog().querySelector('.wz-lb-photo') as HTMLElement),
-    ).toBe(true)
+    expect(tap(lightboxPart('.wz-lb-photo'), { x: 0 })).toBe(true)
+    expect(tap(dialog(), { x: 0 })).toBe(false)
   })
 
-  it('leaves a touchend it cannot cancel alone after a drag on the backdrop', () => {
-    renderPage()
-    fireEvent.click(openerFor(board(), photoCaption(workPhotos[0])))
-    const inner = dialog().querySelector('.wz-lb-inner') as HTMLElement
+  it('leaves a touchend it cannot cancel alone after a scroll', () => {
+    openFirstPrint()
+    pointer('pointerdown', dialog(), { x: 0 })
 
     // Chrome logs an error when a page tries to cancel a scroll's touchend.
-    const touchEnd = createEvent.touchEnd(inner, { cancelable: false })
+    const touchEnd = createEvent.touchEnd(dialog(), { cancelable: false })
     const preventDefault = vi.spyOn(touchEnd, 'preventDefault')
-    fireEvent(inner, touchEnd)
+    fireEvent(dialog(), touchEnd)
     expect(preventDefault).not.toHaveBeenCalled()
+    expect(dialog().open).toBe(true)
   })
 
-  it('closes from the backdrop and the close button, returning focus to the print', () => {
+  it('stays open after a sideways touch drag of 40px on the wash', () => {
+    openFirstPrint()
+
+    tap(dialog(), { x: 300 }, { x: 260 })
+    expect(dialog().open).toBe(true)
+  })
+
+  it.each(['mouse', 'pen'])(
+    'closes a %s press on the wash without touch events on its click',
+    (pointerType) => {
+      openFirstPrint()
+
+      pointer('pointerdown', dialog(), { x: 0, pointerType })
+      pointer('pointerup', dialog(), { x: 0, pointerType })
+      expect(dialog().open).toBe(true)
+      fireEvent.click(dialog())
+      expect(dialog().open).toBe(false)
+    },
+  )
+
+  it('stays open when a drag from the print ends on the wash', () => {
+    openFirstPrint()
+
+    pointer('pointerdown', lightboxPart('.wz-lb-caption-text'), {
+      x: 300,
+      pointerType: 'mouse',
+    })
+    // The browser sends that click to the nearest shared ancestor.
+    fireEvent.click(dialog())
+    expect(dialog().open).toBe(true)
+  })
+
+  it('closes from the wash and the Close tab, returning focus to the print', () => {
     renderPage()
     const opener = openerFor(board(), photoCaption(workPhotos[2]))
 
     fireEvent.click(opener)
-    fireEvent.click(dialog().querySelector('.wz-lb-inner') as HTMLElement)
+    click(dialog())
     expect(dialog().open).toBe(false)
     expect(document.activeElement).toBe(opener)
 
     fireEvent.click(opener)
-    fireEvent.click(dialog().querySelector('.wz-lb-print') as HTMLElement)
+    click(lightboxPart('.wz-lb-print'))
     expect(dialog().open).toBe(true)
-    fireEvent.click(screen.getByRole('button', { name: 'Close photo' }))
+    fireEvent.click(lightboxButton('Close'))
     expect(dialog().open).toBe(false)
     expect(document.activeElement).toBe(opener)
+  })
+
+  it('carries the typed suburb in the caption link', () => {
+    let setSuburb: (suburb: string) => void = () => {}
+    function SuburbProbe() {
+      setSuburb = usePickState().setSuburb
+      return null
+    }
+    render(
+      <PickStateProvider>
+        <SuburbProbe />
+        <HomeBoard />
+      </PickStateProvider>,
+    )
+    act(() => setSuburb(' Walmer '))
+    fireEvent.click(openerFor(board(), photoCaption(workPhotos[0])))
+
+    const link = within(dialog()).getByRole('link', { name: 'WhatsApp us' })
+    const message = photoMessage(photoCaption(workPhotos[0]))
+    expect(link.getAttribute('href')).toBe(
+      buildWhatsAppLink(withSuburb(message, ' Walmer ')),
+    )
+    expect(decodeURIComponent(link.getAttribute('href') ?? '')).toContain(
+      'Walmer',
+    )
+  })
+
+  it('writes no style attribute when opening and paging', () => {
+    openFirstPrint()
+    fireEvent.keyDown(dialog(), { key: 'ArrowRight' })
+    swipe({ x: 300 }, { x: 200 })
+
+    expect(dialog().querySelector('[style]')).toBeNull()
+    expect(dialog().getAttribute('style')).toBeNull()
   })
 
   it('returns focus to the print when the browser closes it (Esc)', () => {
@@ -449,15 +594,16 @@ describe('Lightbox', () => {
 
     fireEvent.click(opener)
     expect(lightboxCount()).toBe('')
-    for (const button of dialog().querySelectorAll<HTMLButtonElement>(
+    const paging = dialog().querySelectorAll<HTMLButtonElement>(
       '.wz-lb-prev, .wz-lb-next',
-    )) {
-      expect(button.hidden).toBe(true)
-    }
-    fireEvent.keyDown(dialog(), { key: 'ArrowRight' })
-    expect(document.activeElement?.getAttribute('aria-label')).toBe(
-      'Close photo',
     )
+    expect(paging).toHaveLength(2)
+    for (const button of paging) expect(button.hidden).toBe(true)
+    const caption = lightboxCaption()
+    fireEvent.keyDown(dialog(), { key: 'ArrowRight' })
+    swipe({ x: 300 }, { x: 100 })
+    expect(lightboxCaption()).toBe(caption)
+    expect(document.activeElement).toBe(lightboxButton('Close'))
   })
 
   it('locks the page behind an open photo in CSS', () => {
@@ -465,5 +611,31 @@ describe('Lightbox', () => {
     expect(css).toMatch(
       /html:has\(\.wz-lightbox\[open\]\)\s*\{\s*overflow:\s*hidden;/,
     )
+  })
+})
+
+// The print's paper each side of the photo, from 1100px.
+const PRINT_PAPER_PX = 24
+
+describe('Lightbox print sizes', () => {
+  const css = readFileSync('src/next/sections/work.css', 'utf8')
+
+  function declared(id: string, property: string): number[] {
+    const rule = css.match(new RegExp(`\\.wz-work-${id} \\{([^}]*)\\}`))?.[1]
+    const value = rule?.match(new RegExp(`${property}: ([^;]+);`))?.[1]
+    if (!value) throw new Error(`${id} has no ${property}`)
+    return value.split('/').map((part) => Number.parseFloat(part))
+  }
+
+  it.each(workPhotos)('never shows $id above its source size', (photo) => {
+    const [printWidth] = declared(photo.id, '--lb-w')
+    const [across, down] = declared(photo.id, '--ar')
+    const boxWidth = printWidth - PRINT_PAPER_PX
+    const boxHeight = (boxWidth * down) / across
+
+    // object-fit: cover scales by the larger of the two.
+    expect(
+      Math.max(boxWidth / photo.width, boxHeight / photo.height),
+    ).toBeLessThanOrEqual(1)
   })
 })

@@ -2,7 +2,6 @@ import {
   createContext,
   useCallback,
   useContext,
-  useLayoutEffect,
   useRef,
   useState,
   type KeyboardEvent,
@@ -31,26 +30,12 @@ import './work.css'
 const PHOTO_SET_ATTRIBUTE = 'data-wz-set'
 const OPENER_SELECTOR = '.wz-print-open'
 const LIGHTBOX_ID = 'wz-lightbox'
-const FALLBACK_RATIO = 4 / 3
-const SWIPE_MIN_PX = 50
-// Room the frame leaves for the round buttons beside it, and for the
-// caption, counter and margins under it.
-const NARROW_WINDOW_PX = 700
-const SIDE_ROOM_NARROW_PX = 44
-const SIDE_ROOM_WIDE_PX = 180
-const FRAME_MAX_PX = 1100
-const BELOW_FRAME_ROOM_PX = 190
+const SWIPE_MIN_PX = 40
 
 type OpenPhoto = (opener: HTMLButtonElement) => void
 
-interface LightboxItem {
-  photo: WorkPhoto
-  ratio: number
-  objectPosition: string
-}
-
 interface LightboxView {
-  items: LightboxItem[]
+  photos: WorkPhoto[]
   index: number
 }
 
@@ -64,27 +49,6 @@ function useOpenPhoto(): OpenPhoto {
   return openPhoto
 }
 
-/** A print's crop aspect, as CSS sets it on its .wz-photo frame. */
-function cropRatio(frame: Element): number {
-  const [width, height] = getComputedStyle(frame)
-    .aspectRatio.split('/')
-    .map(Number)
-  return width && height ? width / height : FALLBACK_RATIO
-}
-
-// Aspect and crop live in CSS per print, so they are read from the print.
-function itemFor(opener: HTMLElement): LightboxItem {
-  const photo = getWorkPhoto(opener.dataset.photoId ?? '')
-  const frame = opener.querySelector('.wz-photo')
-  return {
-    photo,
-    ratio: frame ? cropRatio(frame) : FALLBACK_RATIO,
-    objectPosition: frame
-      ? getComputedStyle(frame).getPropertyValue('--op').trim()
-      : '',
-  }
-}
-
 /** The opener's set: the prints beside it that are showing, in page order. */
 function openersBeside(opener: HTMLButtonElement): HTMLButtonElement[] {
   const set = opener.closest(`[${PHOTO_SET_ATTRIBUTE}]`)
@@ -94,26 +58,70 @@ function openersBeside(opener: HTMLButtonElement): HTMLButtonElement[] {
   )
 }
 
-/**
- * Fits the frame to the window at the photo's crop, never wider than the
- * photo's own pixels, and carries the crop's focus point to the image.
- * CSSOM writes: the CSP forbids style attributes in markup.
- */
-function fitFrame(frame: HTMLElement, item: LightboxItem) {
-  const sideRoom =
-    window.innerWidth < NARROW_WINDOW_PX
-      ? SIDE_ROOM_NARROW_PX
-      : SIDE_ROOM_WIDE_PX
-  const maxWidth = Math.min(
-    window.innerWidth - sideRoom,
-    FRAME_MAX_PX,
-    item.photo.width,
+interface PaperTabProps {
+  className: string
+  label: string
+  ariaLabel?: string
+  hidden?: boolean
+  onClick: () => void
+  ref?: RefObject<HTMLButtonElement | null>
+}
+
+/** A punched paper tab on a navy edge. */
+function PaperTab({
+  className,
+  label,
+  ariaLabel,
+  hidden,
+  onClick,
+  ref,
+}: PaperTabProps) {
+  return (
+    <button
+      ref={ref}
+      type="button"
+      className={`wz-lb-tab ${className}`}
+      aria-label={ariaLabel}
+      hidden={hidden}
+      onClick={onClick}
+    >
+      <span className="wz-lb-tab-shape" aria-hidden="true" />
+      <span className="wz-lb-tab-hole" aria-hidden="true" />
+      <span className="wz-lb-tab-label">{label}</span>
+    </button>
   )
-  const maxHeight = window.innerHeight - BELOW_FRAME_ROOM_PX
-  const width = Math.min(maxWidth, maxHeight * item.ratio)
-  frame.style.width = `${width}px`
-  frame.style.height = `${width / item.ratio}px`
-  frame.style.setProperty('--op', item.objectPosition)
+}
+
+/**
+ * Pages on a sideways swipe with a finger or a pen. A mouse drag selects the
+ * caption instead, and a second finger means a pinch.
+ */
+function useSwipe(onStep: (step: number) => void) {
+  const start = useRef<{ x: number; y: number } | null>(null)
+
+  const cancel = () => {
+    start.current = null
+  }
+  const press = (event: PointerEvent) => {
+    if (event.pointerType === 'mouse' || !event.isPrimary) return cancel()
+    start.current = { x: event.clientX, y: event.clientY }
+  }
+  const release = (event: PointerEvent) => {
+    const from = start.current
+    cancel()
+    if (!from) return
+    const across = event.clientX - from.x
+    const down = event.clientY - from.y
+    if (Math.abs(across) < SWIPE_MIN_PX) return
+    if (Math.abs(across) < Math.abs(down)) return
+    onStep(across < 0 ? 1 : -1)
+  }
+
+  return {
+    onPointerDown: press,
+    onPointerUp: release,
+    onPointerCancel: cancel,
+  }
 }
 
 interface LightboxDialogProps {
@@ -126,7 +134,7 @@ interface LightboxDialogProps {
 
 /**
  * The photo lightbox (spec S4): a native modal dialog, so Esc, the focus
- * trap and the inert page come from the browser.
+ * trap and the inert page come from the browser. The dialog is the wash.
  */
 function LightboxDialog({
   view,
@@ -136,20 +144,11 @@ function LightboxDialog({
   onClosed,
 }: LightboxDialogProps) {
   const { suburb } = usePickState()
-  const frameRef = useRef<HTMLDivElement>(null)
-  const swipeStartX = useRef<number | null>(null)
-  const swiped = useRef(false)
-  const item = view ? view.items[view.index] : null
-  const paging = !!view && view.items.length > 1
-
-  useLayoutEffect(() => {
-    const frame = frameRef.current
-    if (!frame || !item) return
-    const fit = () => fitFrame(frame, item)
-    fit()
-    window.addEventListener('resize', fit)
-    return () => window.removeEventListener('resize', fit)
-  }, [item])
+  const washPress = useRef<{ x: number; y: number } | null>(null)
+  const paging = !!view && view.photos.length > 1
+  const swipe = useSwipe((step) => {
+    if (paging) onStep(step)
+  })
 
   const close = () => dialogRef.current?.close()
 
@@ -165,55 +164,35 @@ function LightboxDialog({
     }
   }
 
-  // The dialog fills the window, so a click on the dark area around the
-  // print is a backdrop click. A mouse drag that paged is not; a touch tap
-  // closes on pointerup in endSwipe.
-  const closeFromBackdrop = (event: MouseEvent<HTMLDivElement>) => {
-    const wasSwipe = swiped.current
-    swiped.current = false
-    if (wasSwipe || event.target !== event.currentTarget) return
-    close()
+  const notePress = (event: PointerEvent<HTMLDialogElement>) => {
+    const onWash = event.target === event.currentTarget
+    washPress.current = onWash ? { x: event.clientX, y: event.clientY } : null
   }
 
-  const startSwipe = (event: PointerEvent<HTMLDivElement>) => {
-    // A touch swipe ends without a click, so a swipe from an earlier open
-    // must not latch the drag flag and swallow this open's first tap.
-    swiped.current = false
-    swipeStartX.current = event.clientX
+  // Chrome can send no click for a tap that follows a swipe, so a finger, or a
+  // pen on Android, closes on touchend. Cancelling it keeps the tap's click
+  // off the page under the closed dialog. After a scroll it cannot be
+  // cancelled, and trying logs an error.
+  const closeFromTap = (event: TouchEvent<HTMLDialogElement>) => {
+    const from = washPress.current
+    if (!from || event.target !== event.currentTarget) return
+    if (!event.cancelable) return
+    event.preventDefault()
+    const lift = event.changedTouches[0]
+    const moved = Math.hypot(lift.clientX - from.x, lift.clientY - from.y)
+    if (moved < SWIPE_MIN_PX) close()
   }
 
-  const endSwipe = (event: PointerEvent<HTMLDivElement>) => {
-    const startX = swipeStartX.current
-    swipeStartX.current = null
-    if (startX === null) return
-    const moved = event.clientX - startX
-    if (Math.abs(moved) < SWIPE_MIN_PX) {
-      // A touch tap on the dark area closes here, not on the click, which
-      // a touch browser may swallow after a swipe gesture.
-      if (
-        event.pointerType === 'touch' &&
-        event.target === event.currentTarget
-      ) {
-        close()
-      }
-      return
-    }
-    if (!paging) return
-    swiped.current = true
-    onStep(moved < 0 ? 1 : -1)
+  // A text selection dragged off the print ends on the wash and sends its
+  // click to the dialog, so the press has to have started there too.
+  const closeFromWash = (event: MouseEvent<HTMLDialogElement>) => {
+    if (event.target !== event.currentTarget) return
+    if (washPress.current) close()
   }
 
-  // The tap's click would land on the page under the dark area once
-  // endSwipe has closed the dialog, so a tap there sends no click. After a
-  // scroll-like drag the touchend cannot be cancelled, and trying logs a
-  // console error.
-  const keepTapOnBackdrop = (event: TouchEvent<HTMLDivElement>) => {
-    if (event.cancelable && event.target === event.currentTarget)
-      event.preventDefault()
-  }
-
-  const caption = item ? photoCaption(item.photo) : ''
-  const urls = item ? photoImageUrls(item.photo) : null
+  const photo = view ? view.photos[view.index] : null
+  const caption = photo ? photoCaption(photo) : ''
+  const urls = photo ? photoImageUrls(photo) : null
 
   return (
     <dialog
@@ -222,81 +201,80 @@ function LightboxDialog({
       id={LIGHTBOX_ID}
       aria-label="Photo"
       onKeyDown={pageWithArrows}
+      onPointerDown={notePress}
+      onTouchEnd={closeFromTap}
+      onClick={closeFromWash}
       onClose={onClosed}
     >
-      <div
-        className="wz-lb-inner"
-        onClick={closeFromBackdrop}
-        onPointerDown={startSwipe}
-        onPointerUp={endSwipe}
-        onTouchEnd={keepTapOnBackdrop}
-      >
-        <div className="wz-lb-print">
-          <div className="wz-lb-photo" ref={frameRef}>
-            {item && urls && (
-              <picture>
-                <source type="image/avif" srcSet={urls.avif} />
-                <img
-                  src={urls.webp}
-                  alt={item.photo.alt}
-                  width={item.photo.width}
-                  height={item.photo.height}
-                />
-              </picture>
-            )}
-          </div>
-          <div className="wz-lb-caption">
-            <span className="wz-voice wz-lb-caption-text">{caption}</span>
-            <a
-              className="wz-whatsapp"
-              href={buildWhatsAppLink(
-                withSuburb(photoMessage(caption), suburb),
-              )}
-              target="_blank"
-              rel="noopener"
-            >
-              {whatsappLabels.general}
-            </a>
-            <a
-              className="wz-fb-link"
-              href={contactFacts.facebookUrl}
-              target="_blank"
-              rel="noopener"
-            >
-              {ourWork.lightboxFacebookLabel}
-            </a>
-          </div>
+      <div className="wz-lb-sheet">
+        <div className="wz-lb-bar">
+          <PaperTab
+            ref={closeRef}
+            className="wz-lb-close"
+            label="Close"
+            onClick={close}
+          />
         </div>
-        <p className="wz-lb-count wz-voice">
-          {paging && view ? `${view.index + 1} of ${view.items.length}` : ''}
-        </p>
-        <button
-          ref={closeRef}
-          className="wz-lb-btn wz-lb-close"
-          type="button"
-          aria-label="Close photo"
-          onClick={close}
-        >
-          ×
-        </button>
-        <button
-          className="wz-lb-btn wz-lb-prev"
-          type="button"
-          aria-label="Previous photo"
-          hidden={!paging}
-          onClick={() => onStep(-1)}
-        >
-          ‹
-        </button>
-        <button
-          className="wz-lb-btn wz-lb-next"
-          type="button"
-          aria-label="Next photo"
-          hidden={!paging}
-          onClick={() => onStep(1)}
-        >
-          ›
-        </button>
+        <div className="wz-lb-viewer">
+          <div className="wz-lb-deck">
+            <PaperTab
+              className="wz-lb-prev"
+              label="‹ Prev"
+              ariaLabel="Previous photo"
+              hidden={!paging}
+              onClick={() => onStep(-1)}
+            />
+            <div
+              className={`wz-pin wz-pin-print wz-lb-print${photo ? ` wz-work-${photo.id}` : ''}`}
+              {...swipe}
+            >
+              <div className="wz-lb-photo">
+                {photo && urls && (
+                  <picture>
+                    <source type="image/avif" srcSet={urls.avif} />
+                    <img
+                      src={urls.webp}
+                      alt={photo.alt}
+                      width={photo.width}
+                      height={photo.height}
+                    />
+                  </picture>
+                )}
+              </div>
+              <div className="wz-lb-caption">
+                <span className="wz-voice wz-lb-caption-text">{caption}</span>
+                <a
+                  className="wz-whatsapp"
+                  href={buildWhatsAppLink(
+                    withSuburb(photoMessage(caption), suburb),
+                  )}
+                  target="_blank"
+                  rel="noopener"
+                >
+                  {whatsappLabels.general}
+                </a>
+                <a
+                  className="wz-fb-link"
+                  href={contactFacts.facebookUrl}
+                  target="_blank"
+                  rel="noopener"
+                >
+                  {ourWork.lightboxFacebookLabel}
+                </a>
+              </div>
+            </div>
+            <PaperTab
+              className="wz-lb-tab-right wz-lb-next"
+              label="Next ›"
+              ariaLabel="Next photo"
+              hidden={!paging}
+              onClick={() => onStep(1)}
+            />
+          </div>
+          <p className="wz-lb-count wz-voice">
+            {paging && view ? `${view.index + 1} of ${view.photos.length}` : ''}
+          </p>
+        </div>
       </div>
     </dialog>
   )
@@ -312,15 +290,18 @@ export function LightboxProvider({ children }: { children: ReactNode }) {
   const openPhoto = useCallback((opener: HTMLButtonElement) => {
     const openers = openersBeside(opener)
     openerRef.current = opener
-    setView({ items: openers.map(itemFor), index: openers.indexOf(opener) })
+    setView({
+      photos: openers.map((each) => getWorkPhoto(each.dataset.photoId ?? '')),
+      index: openers.indexOf(opener),
+    })
     dialogRef.current?.showModal()
-    closeRef.current?.focus()
+    closeRef.current?.focus({ preventScroll: true })
   }, [])
 
   const step = useCallback((by: number) => {
     setView((current) => {
       if (!current) return current
-      const count = current.items.length
+      const count = current.photos.length
       return { ...current, index: (current.index + by + count) % count }
     })
   }, [])
