@@ -19,7 +19,7 @@ import {
   workPhotos,
   workPhotosFor,
 } from './photos.ts'
-import { getSymptom, symptoms } from './symptoms.ts'
+import { getSymptom, slipsCopy, symptoms } from './symptoms.ts'
 import { getTrade, trades } from './trades.ts'
 
 const TRADE_ORDER = [
@@ -212,6 +212,17 @@ describe('symptom slips', () => {
 
   it('finds a slip by its id', () => {
     expect(getSymptom('paint').tradeId).toBe('painting')
+  })
+
+  it('words the leads and the two status lines', () => {
+    expect(slipsCopy).toEqual({
+      slipsLead: 'Or start from what you see:',
+      tilesLead: 'Or pick the kind of work:',
+      noneChosen:
+        'Pick what you see: your WhatsApp message says it, and the kind of work that covers it opens.',
+      openedBefore: 'Opened ',
+      openedAfter: '. Press the slip again to let it go; the work stays open.',
+    })
   })
 })
 

@@ -16,6 +16,7 @@ const G5_STATES = [
   'map-suburb',
   'map-business',
   'map-key-expanded',
+  'slip-chosen',
 ]
 const G6_STATES = ['job-note-open', 'map-suburb', 'map-business']
 const SIZES_BY_STATE: Record<string, number[]> = { 'map-key-expanded': [390] }
@@ -549,6 +550,8 @@ describe('steps for G4, G5, G6 and G10', () => {
     ['G10', 'map-suburb'],
     ['G10', 'map-business'],
     ['G10', 'map-key-expanded'],
+    ['G5', 'slip-chosen'],
+    ['G10', 'slip-chosen'],
   ]
 
   it.each(SHIPPED_STEPS)(
