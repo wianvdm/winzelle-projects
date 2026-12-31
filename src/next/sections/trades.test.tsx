@@ -89,9 +89,9 @@ describe('What needs doing? tiles', () => {
     )
     for (const button of tiles) {
       expect(button.getAttribute('aria-controls')).toBe('wz-panel')
-      expect(button.querySelector('svg')?.getAttribute('aria-hidden')).toBe(
-        'true',
-      )
+      expect(
+        button.querySelector('.wz-drawing-tile')?.getAttribute('aria-hidden'),
+      ).toBe('true')
     }
     expect(
       within(panel()).getByRole('heading', { level: 3, name: 'Paving' }),

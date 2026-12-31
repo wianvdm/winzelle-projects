@@ -2,6 +2,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { act, cleanup, render, screen, within } from '@testing-library/react'
+import { renderToString } from 'react-dom/server'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { getTrade, opening } from '../../content/next/index.ts'
@@ -151,6 +152,58 @@ describe('OpeningScreen', () => {
     const roofRule = css.slice(css.indexOf('.wz-opening-roof-verge-paint {'))
     expect(roofRule.slice(0, roofRule.indexOf('}'))).toMatch(
       /--ar: 8 \/ 5;\s+--op: 50% 0%;/,
+    )
+  })
+})
+
+describe('Paper finish', () => {
+  function serverPage(): HTMLElement {
+    const root = document.createElement('div')
+    root.innerHTML = renderToString(<NextPage />)
+    return root
+  }
+
+  it('server-renders one noise filter and a hidden grain under the headline and every tile', () => {
+    const page = serverPage()
+
+    expect(page.querySelectorAll('#wz-paper-noise')).toHaveLength(1)
+    const hosts = [...page.querySelectorAll('.wz-headline, .wz-tile')]
+    expect(hosts).toHaveLength(11)
+    for (const host of hosts) {
+      const grain = host.firstElementChild
+      expect(grain?.getAttribute('class')).toBe('wz-grain')
+      expect(grain?.getAttribute('aria-hidden')).toBe('true')
+      expect(grain?.querySelector('rect')?.getAttribute('filter')).toBe(
+        'url(#wz-paper-noise)',
+      )
+    }
+    expect(page.querySelector('[style]')).toBeNull()
+  })
+
+  function stylesRule(selector: string): string {
+    const css = readFileSync(resolve(process.cwd(), 'src/styles.css'), 'utf8')
+    const rule = css.slice(css.indexOf(`\n${selector} {`))
+    return rule.slice(0, rule.indexOf('\n}')).replace(/\s+/g, ' ')
+  }
+
+  it('lightens the four shadows on the home page only', () => {
+    const home = stylesRule('.wz-home')
+
+    expect(home).toContain(
+      '--shadow-wz-note: 0 1px 2px rgba(16, 38, 58, 0.13), 4px 7px 13px -3px rgba(16, 38, 58, 0.22);',
+    )
+    expect(home).toContain(
+      '--shadow-wz-sheet: 0 2px 4px rgba(16, 38, 58, 0.14), 10px 16px 30px -8px rgba(16, 38, 58, 0.28);',
+    )
+    expect(home).toContain(
+      '--shadow-wz-print: 0 0 0 1px rgba(16, 38, 58, 0.06), 0 1.5px 2.5px rgba(16, 38, 58, 0.16), 6px 10px 17px -5px rgba(16, 38, 58, 0.28);',
+    )
+    expect(home).toContain(
+      '--shadow-wz-raised: 0 0 0 1px rgba(16, 38, 58, 0.06), 0 3px 5px rgba(16, 38, 58, 0.17), 11px 19px 28px -7px rgba(16, 38, 58, 0.34);',
+    )
+    // The not-found sheet reads the @theme value.
+    expect(stylesRule('@theme static')).toContain(
+      '--shadow-wz-sheet: 0 1px 2px rgba(16, 38, 58, 0.16), 10px 18px 36px -10px rgba(16, 38, 58, 0.34);',
     )
   })
 })

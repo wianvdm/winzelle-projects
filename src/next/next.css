@@ -168,6 +168,24 @@ html:has(.wz-home) {
   --wz-pin-colour: var(--color-wz-pin-print);
 }
 
+/* The paper grain's filter. Never display: none, which would disable it. */
+.wz-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+/* Paper grain, under the content of the sheet or tile that holds it. */
+.wz-grain {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
 /* The WhatsApp action: the only place the warm accent appears. */
 .wz-whatsapp {
   display: inline-flex;
@@ -201,7 +219,7 @@ html:has(.wz-home) {
    date stamps never show. */
 .wz-print {
   margin: 0;
-  padding: 10px 10px 0;
+  padding: 11px 11px 2px;
   background: var(--color-wz-print-paper);
   box-shadow: var(--shadow-wz-print);
   transition:
@@ -250,10 +268,20 @@ html:has(.wz-home) {
   object-position: var(--op, 50% 0%);
 }
 
+/* A fine edge, so a pale photo does not bleed into the print paper. */
+.wz-photo::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 0 1px rgba(16, 46, 68, 0.2);
+  pointer-events: none;
+}
+
 .wz-print figcaption {
   padding: 8px 2px 10px;
   font-size: var(--text-wz-1);
-  line-height: 1.35;
+  line-height: 1.3;
+  letter-spacing: 0.045em;
   /* Long words must not run past the print edge at 320px. */
   overflow-wrap: anywhere;
   hyphens: auto;
@@ -267,6 +295,10 @@ html:has(.wz-home) {
 
   .wz-h2 {
     font-size: var(--text-wz-4);
+  }
+
+  .wz-print {
+    padding: 9px 9px 2px;
   }
 
   .wz-pinned {
