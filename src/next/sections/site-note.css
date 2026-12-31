@@ -1,0 +1,126 @@
+/* ===== Site note (spec S3): folded over the explorer sheet's bottom edge ===== */
+
+/* Out of the sheet's flow: the strip covers only the sheet's bottom padding,
+   and the open note hangs over what lies below without moving it. Under the
+   sticky bar, over the prints. */
+.wz-panel-foot .wz-site-note {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% - 28px);
+  right: -10px;
+  left: 44px;
+  font-size: var(--text-wz-1);
+  line-height: 1.5;
+  transform: rotate(-0.6deg);
+}
+
+.wz-site-note .wz-fold-button {
+  padding-left: 44px;
+}
+
+.wz-condition {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wz-glyph {
+  flex: none;
+  width: 36px;
+  height: 26px;
+  fill: none;
+  stroke: var(--color-wz-navy);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.wz-glyph-wet {
+  stroke: var(--color-wz-river);
+  stroke-width: 2;
+}
+
+.wz-note-heading {
+  margin: 12px 0 2px;
+  color: var(--color-wz-steel);
+  font: 600 var(--text-wz-1) / 1.3 var(--font-wz-serif);
+}
+
+.wz-note-heading:first-child {
+  margin-top: 0;
+}
+
+.wz-note-text {
+  max-width: 36em;
+  margin: 0;
+}
+
+.wz-note-parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wz-note-part {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 14px 6px 8px;
+  color: var(--color-wz-navy);
+  font-size: var(--text-wz-1);
+  line-height: 1.25;
+  background: var(--color-wz-sheet);
+  border: 1px solid var(--color-wz-navy);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.wz-note-part-letter {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
+
+.wz-note-part.wz-hot {
+  box-shadow: inset 0 0 0 1.5px var(--color-wz-navy);
+}
+
+.wz-note-part[aria-pressed='true'] {
+  color: #ffffff;
+  background: var(--color-wz-navy);
+}
+
+/* On one column the note stays in the flow, after the print. */
+@media (max-width: 1099px) {
+  .wz-panel-foot .wz-site-note {
+    position: relative;
+    z-index: auto;
+    top: auto;
+    right: auto;
+    left: auto;
+    grid-column: 1 / -1;
+    margin-top: 6px;
+    transform: none;
+  }
+
+  .wz-site-note .wz-fold-button {
+    padding-left: 40px;
+  }
+
+  .wz-site-note .wz-fold-summary {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .wz-explorer .wz-panel-ask {
+    margin-top: 18px;
+  }
+}

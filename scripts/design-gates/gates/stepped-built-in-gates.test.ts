@@ -8,7 +8,9 @@ import { finalise, gateOutcome, REFLOW_WIDTHS } from '../gates.mjs'
 import { discover } from '../probe.mjs'
 
 const SIZES = [1280, 1440, 390]
-const BOTH_STATES = ['film-pulled', 'job-note-open']
+const G5_STATES = ['film-pulled', 'job-note-open']
+const G10_STATES = [...G5_STATES, 'site-note-open']
+const G6_STATES = ['job-note-open', 'site-note-open']
 
 const stop = (status = 'pass') => ({
   selector: '.wz-film-tab',
@@ -61,7 +63,7 @@ const CASES: GateCase[] = [
   },
   {
     id: 'G5',
-    states: BOTH_STATES,
+    states: G5_STATES,
     own: { G5: { runs: [{ viewport: '1280', items: [target()] }] } },
     good: { targets: [target()] },
     bad: { targets: [target('fail')] },
@@ -69,7 +71,7 @@ const CASES: GateCase[] = [
   },
   {
     id: 'G10',
-    states: BOTH_STATES,
+    states: G10_STATES,
     own: { G10: { atRest, interactions: [interaction()] } },
     good: { atRest, interactions: [interaction()] },
     bad: { atRest, interactions: [interaction(200)] },
@@ -227,10 +229,10 @@ describe('what else the state entries must keep', () => {
 
   it('holds the G5 phone action height in the state', () => {
     const action = { ...target(), h: 40, contact: 'whatsapp' }
-    const { gate } = run(g5, measuredIn(BOTH_STATES, { targets: [action] }))
+    const { gate } = run(g5, measuredIn(G5_STATES, { targets: [action] }))
     expect(gate.status).toBe('fail')
     expect(gate.failures).toEqual(
-      BOTH_STATES.map((state) =>
+      G5_STATES.map((state) =>
         expect.objectContaining({ viewport: `390 ${state}` }),
       ),
     )
@@ -241,7 +243,7 @@ describe('what else the state entries must keep', () => {
       atRest: { ...atRest, scrollBehaviour: { html: 'smooth' } },
       interactions: [interaction()],
     }
-    const bySize = [...measuredIn(BOTH_STATES, g10.good), entry(1440, moving)]
+    const bySize = [...measuredIn(G10_STATES, g10.good), entry(1440, moving)]
     const { gate } = run(g10, bySize)
     expect(gate.status).toBe('fail')
     expect(gate.failures).toEqual([
@@ -275,17 +277,21 @@ const WIDTHS_BY_SIZE: Record<number, number[]> = {
   390: [390, 320],
 }
 
-const reflowEntry = (size: number, result: unknown) =>
-  entry(size, result, 'job-note-open')
+const reflowedIn = (state: string, sizes = SIZES) =>
+  sizes.map((size) => {
+    const runs = WIDTHS_BY_SIZE[size]!.map((width) => reflowRun(width))
+    return entry(size, { runs }, state)
+  })
 
-const reflowed = (sizes = SIZES) =>
-  sizes.map((size) =>
-    reflowEntry(size, {
-      runs: WIDTHS_BY_SIZE[size]!.map((width) => reflowRun(width)),
-    }),
-  )
-
-describe('G6 in the state job-note-open', () => {
+describe.each(G6_STATES)('G6 in the state %s', (state) => {
+  const reflowEntry = (size: number, result: unknown) =>
+    entry(size, result, state)
+  const reflowed = (sizes = SIZES) => reflowedIn(state, sizes)
+  // The target state as given; the other state fully good.
+  const withOther = (entries: unknown[]) => [
+    ...reflowedIn(G6_STATES.find((other) => other !== state)!),
+    ...entries,
+  ]
   const g6 = {
     id: 'G6',
     own: { G6: { runs: REFLOW_WIDTHS.map((w) => reflowRun(w)) } },
@@ -293,11 +299,11 @@ describe('G6 in the state job-note-open', () => {
   const sideways = { sideways: true, scrollWidth: 400 }
 
   it('passes with every reflow width over three sizes', () => {
-    const { gate } = run(g6, reflowed())
+    const { gate } = run(g6, withOther(reflowed()))
     expect(gate.failures).toEqual([])
     expect(gate.status).toBe('pass')
-    expect(gate.summary).toContain('320 (job-note-open at 390): sw 320/320')
-    expect(outcome(g6, reflowed()).ok).toBe(true)
+    expect(gate.summary).toContain(`320 (${state} at 390): sw 320/320`)
+    expect(outcome(g6, withOther(reflowed())).ok).toBe(true)
   })
 
   it('leaves its own runs as they are', () => {
@@ -335,12 +341,12 @@ describe('G6 in the state job-note-open', () => {
     ],
   ])('fails on %s in a second entry', (_name, width, found, text) => {
     const bad = reflowEntry(390, { runs: [reflowRun(width, found)] })
-    const { gate } = run(g6, [...reflowed(), bad])
+    const { gate } = run(g6, withOther([...reflowed(), bad]))
     expect(gate.status).toBe('fail')
     expect(gate.failures).toEqual([
       expect.objectContaining({
         text: expect.stringContaining(
-          `job-note-open at 390, width ${width}: ${text}`,
+          `${state} at 390, width ${width}: ${text}`,
         ),
         width,
       }),
@@ -358,10 +364,10 @@ describe('G6 in the state job-note-open', () => {
     ],
     ['with no text lists', { runs: [{ width: 320, innerWidth: 320 }] }],
   ])('is unknown and not ok on a result %s', (_name, result) => {
-    const bySize = [...reflowed(), reflowEntry(390, result)]
+    const bySize = withOther([...reflowed(), reflowEntry(390, result)])
     const { gate } = run(g6, bySize)
     expect(gate.status).toBe('unknown')
-    expect(gate.summary).toContain('not measured: job-note-open at 390')
+    expect(gate.summary).toContain(`not measured: ${state} at 390`)
     expect(outcome(g6, bySize).ok).toBe(false)
   })
 
@@ -373,29 +379,31 @@ describe('G6 in the state job-note-open', () => {
   ])('fails, not unknown, on a widened innerWidth', (found, text) => {
     const widened = reflowRun(320, { ...found, innerWidth: 331 })
     const bad = reflowEntry(390, { runs: [widened] })
-    const { gate } = run(g6, [...reflowed([1280, 1440]), bad])
+    const { gate } = run(g6, withOther([...reflowed([1280, 1440]), bad]))
     expect(gate.status).toBe('fail')
     expect(gate.failures).toEqual([
       expect.objectContaining({
-        text: `job-note-open at 390, width 320: ${text}`,
+        text: `${state} at 390, width 320: ${text}`,
       }),
     ])
   })
 
   it('names a width no entry ran', () => {
     const short = reflowEntry(390, { runs: [reflowRun(390)] })
-    const bySize = [...reflowed([1280, 1440]), short]
+    const bySize = withOther([...reflowed([1280, 1440]), short])
     const { gate } = run(g6, bySize)
     expect(gate.status).toBe('unknown')
-    expect(gate.summary).toMatch(/; not measured: job-note-open at width 320$/)
+    expect(gate.summary.endsWith(`; not measured: ${state} at width 320`)).toBe(
+      true,
+    )
     expect(outcome(g6, bySize).ok).toBe(false)
   })
 
   it('names the size and both widths when a size is missing', () => {
-    const { gate } = run(g6, reflowed([1280, 1440]))
+    const { gate } = run(g6, withOther(reflowed([1280, 1440])))
     expect(gate.status).toBe('unknown')
     expect(gate.summary).toContain(
-      'not measured: job-note-open at 390, job-note-open at width 320, job-note-open at width 390',
+      `not measured: ${state} at 390, ${state} at width 320, ${state} at width 390`,
     )
   })
 
@@ -404,8 +412,10 @@ describe('G6 in the state job-note-open', () => {
     expect(gate.status).toBe('unknown')
     expect(gate.summary).toContain(
       `not measured: ${[
-        ...labels('job-note-open'),
-        ...REFLOW_WIDTHS.map((width) => `job-note-open at width ${width}`),
+        ...G6_STATES.flatMap(labels),
+        ...G6_STATES.flatMap((name) =>
+          REFLOW_WIDTHS.map((width) => `${name} at width ${width}`),
+        ),
       ].join(', ')}`,
     )
     expect(outcome(g6, []).ok).toBe(false)
@@ -413,9 +423,9 @@ describe('G6 in the state job-note-open', () => {
 
   it('stays fail when sizes and widths are missing', () => {
     const bad = reflowEntry(390, { runs: [reflowRun(320, sideways)] })
-    const { gate } = run(g6, [bad])
+    const { gate } = run(g6, withOther([bad]))
     expect(gate.status).toBe('fail')
-    expect(gate.summary).toContain('job-note-open at width 1920')
+    expect(gate.summary).toContain(`${state} at width 1920`)
   })
 
   // A page that only answers what the step asks, to hold its widths to the
@@ -423,7 +433,7 @@ describe('G6 in the state job-note-open', () => {
   async function runShippedStep(noteOpen: boolean) {
     const { steps } = await discover()
     const step = steps.find(
-      (found: { file: string }) => found.file === 'g06-job-note-open.mjs',
+      (found: { file: string }) => found.file === `g06-${state}.mjs`,
     )
     const bySize = []
     for (const size of step.sizes) {
@@ -443,7 +453,7 @@ describe('G6 in the state job-note-open', () => {
   }
 
   it('gets every reflow width from the shipped step', async () => {
-    const { gate } = run(g6, await runShippedStep(true))
+    const { gate } = run(g6, withOther(await runShippedStep(true)))
     expect(gate.status).toBe('pass')
   })
 
@@ -509,6 +519,20 @@ describe('steps for G4, G5, G6 and G10', () => {
           gate,
           sizes: SIZES,
           states: ['job-note-open'],
+        }),
+      )
+    },
+  )
+
+  it.each(['G6', 'G10'])(
+    'ships the %s step for site-note-open at three sizes',
+    async (gate) => {
+      const found = await discover()
+      expect(found.steps).toContainEqual(
+        expect.objectContaining({
+          gate,
+          sizes: SIZES,
+          states: ['site-note-open'],
         }),
       )
     },
