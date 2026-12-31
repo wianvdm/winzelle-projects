@@ -157,6 +157,7 @@ const STATE_MEASUREMENTS = [
     sizes: [1280, 1440, 390],
     gates: ['G5', 'G6', 'G10'],
   },
+  { state: 'slip-chosen', sizes: [1280, 1440, 390], gates: ['G5', 'G10'] },
 ]
 
 const isFilled = (list) => Array.isArray(list) && list.length > 0

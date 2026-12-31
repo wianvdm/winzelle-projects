@@ -56,8 +56,10 @@ async function measureWindow(page) {
       pinDistance: pinDistance(sample, pins),
     })),
   )
-  const onBoard = await page.call('g17.onBoard', samples)
-  const candidates = onBoard.map((index) => samples[index])
+  const standings = await page.call('g17.onBoard', samples)
+  const standing = (...wanted) =>
+    samples.filter((_, index) => wanted.includes(standings[index]))
+  const candidates = standing('board')
   const pixels = await readWindow(page, candidates)
   return {
     subjects,
@@ -74,7 +76,29 @@ async function measureWindow(page) {
     }),
     lighter: pixels.lighter,
     board: pixels.board,
+    settled: standing('board', 'offBoard'),
+    undecided: standing('undecided'),
   }
+}
+
+// One point of the page, whichever window shows it.
+const placeOf = ({ id, edge, place }) => `${id} ${edge} ${place}`
+
+// The points that were undecided in some window and that no window settled.
+function neverSettled(views) {
+  const settled = new Set(views.flatMap((view) => view.settled.map(placeOf)))
+  const open = new Map(
+    views
+      .flatMap((view) => view.undecided)
+      .filter((sample) => !settled.has(placeOf(sample)))
+      .map((sample) => [placeOf(sample), sample]),
+  )
+  return [...open.values()].map(({ id, selector, edge, pinDistance }) => ({
+    id,
+    selector,
+    edge,
+    pinDistance,
+  }))
 }
 
 function windowTops(scrollHeight, height) {
@@ -91,10 +115,12 @@ async function measureBoard(page, { height }) {
   const subjects = new Map()
   const points = []
   const lighter = { count: 0, positions: [] }
+  const views = []
   let board = null
   for (const top of windowTops(scrollHeight, height)) {
     const scrolled = await page.call('scrollToY', top)
     const view = await measureWindow(page)
+    views.push(view)
     for (const { id, selector } of view.subjects) subjects.set(id, { selector })
     const inDocument = (spot) => ({ ...spot, y: spot.y + scrolled })
     points.push(...view.points.map(inDocument))
@@ -103,7 +129,13 @@ async function measureBoard(page, { height }) {
     board ??= view.board
   }
   await page.call('scrollToY', 0)
-  return { subjects: [...subjects.values()], points, lighter, board }
+  return {
+    subjects: [...subjects.values()],
+    points,
+    undecided: neverSettled(views),
+    lighter,
+    board,
+  }
 }
 
 export default {

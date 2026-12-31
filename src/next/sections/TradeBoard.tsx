@@ -20,6 +20,7 @@ import {
 } from './ExplorerSheet.tsx'
 import { Grain } from './OpeningScreen.tsx'
 import { REVEAL_CLEARANCE_PX, STICKY_CLEARANCE_PX } from './StickyBar.tsx'
+import { SymptomSlips } from './SymptomSlips.tsx'
 // The shared board styles first, so this section's rules override them.
 import '../next.css'
 import './trades.css'
@@ -53,6 +54,19 @@ function revealExplorer() {
   window.scrollBy({ top, behavior: scrollBehavior() })
 }
 
+/**
+ * Starts the landing of the sheet's new drawing at the press. Chrome holds a
+ * CSS animation pending until its first frame is painted, and after a press
+ * that refills the sheet and Our work that wait carries the landing past its
+ * time (G19).
+ */
+function startLandingAtPress() {
+  const landing = document.querySelector(`#${PANEL_ID} .wz-landing`)
+  // jsdom has no getAnimations.
+  for (const animation of landing?.getAnimations?.() ?? [])
+    animation.startTime = document.timeline.currentTime
+}
+
 /** A symptom slip's press. Only the press that chooses a slip reveals. */
 export function useSlipPress(): (symptomId: SymptomId) => void {
   const { symptomId, pickSymptom } = usePickState()
@@ -60,7 +74,9 @@ export function useSlipPress(): (symptomId: SymptomId) => void {
     const choosing = pressedId !== symptomId
     // The sheet must show the slip's trade before its position is measured.
     flushSync(() => pickSymptom(pressedId))
-    if (choosing) revealExplorer()
+    if (!choosing) return
+    startLandingAtPress()
+    revealExplorer()
   }
 }
 
@@ -104,6 +120,7 @@ function TradeTile({ trade, open }: { trade: Trade; open: boolean }) {
  */
 export function TradeBoard() {
   const pickState = usePickState()
+  const pressSlip = useSlipPress()
   return (
     <section id={WHAT_SECTION_ID} aria-labelledby="wz-what-title">
       <div className="wz-wrap wz-needs">
@@ -112,6 +129,7 @@ export function TradeBoard() {
             {whatNeedsDoing.heading}
           </h2>
           <p className="wz-tray-how">{whatNeedsDoing.helperLine}</p>
+          <SymptomSlips onPress={pressSlip} />
           <div className="wz-tiles" role="group" aria-label={TILES_LABEL}>
             {trades.map((trade) => (
               <TradeTile

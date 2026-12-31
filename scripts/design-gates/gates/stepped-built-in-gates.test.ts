@@ -8,7 +8,7 @@ import { finalise, gateOutcome, REFLOW_WIDTHS } from '../gates.mjs'
 import { discover } from '../probe.mjs'
 
 const SIZES = [1280, 1440, 390]
-const BOTH_STATES = ['film-pulled', 'job-note-open']
+const ALL_STATES = ['film-pulled', 'job-note-open', 'slip-chosen']
 
 const stop = (status = 'pass') => ({
   selector: '.wz-film-tab',
@@ -61,7 +61,7 @@ const CASES: GateCase[] = [
   },
   {
     id: 'G5',
-    states: BOTH_STATES,
+    states: ALL_STATES,
     own: { G5: { runs: [{ viewport: '1280', items: [target()] }] } },
     good: { targets: [target()] },
     bad: { targets: [target('fail')] },
@@ -69,7 +69,7 @@ const CASES: GateCase[] = [
   },
   {
     id: 'G10',
-    states: BOTH_STATES,
+    states: ALL_STATES,
     own: { G10: { atRest, interactions: [interaction()] } },
     good: { atRest, interactions: [interaction()] },
     bad: { atRest, interactions: [interaction(200)] },
@@ -227,10 +227,10 @@ describe('what else the state entries must keep', () => {
 
   it('holds the G5 phone action height in the state', () => {
     const action = { ...target(), h: 40, contact: 'whatsapp' }
-    const { gate } = run(g5, measuredIn(BOTH_STATES, { targets: [action] }))
+    const { gate } = run(g5, measuredIn(ALL_STATES, { targets: [action] }))
     expect(gate.status).toBe('fail')
     expect(gate.failures).toEqual(
-      BOTH_STATES.map((state) =>
+      ALL_STATES.map((state) =>
         expect.objectContaining({ viewport: `390 ${state}` }),
       ),
     )
@@ -241,7 +241,7 @@ describe('what else the state entries must keep', () => {
       atRest: { ...atRest, scrollBehaviour: { html: 'smooth' } },
       interactions: [interaction()],
     }
-    const bySize = [...measuredIn(BOTH_STATES, g10.good), entry(1440, moving)]
+    const bySize = [...measuredIn(ALL_STATES, g10.good), entry(1440, moving)]
     const { gate } = run(g10, bySize)
     expect(gate.status).toBe('fail')
     expect(gate.failures).toEqual([
@@ -495,6 +495,20 @@ describe('steps for G4, G5, G6 and G10', () => {
           gate,
           sizes: SIZES,
           states: ['film-pulled'],
+        }),
+      )
+    },
+  )
+
+  it.each(['G5', 'G10'])(
+    'ships the %s step for slip-chosen at three sizes',
+    async (gate) => {
+      const found = await discover()
+      expect(found.steps).toContainEqual(
+        expect.objectContaining({
+          gate,
+          sizes: SIZES,
+          states: ['slip-chosen'],
         }),
       )
     },

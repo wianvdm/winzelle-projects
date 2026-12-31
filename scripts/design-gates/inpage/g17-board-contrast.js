@@ -162,9 +162,17 @@
   const inWindow = ({ x, y }) =>
     x >= 0 && y >= 0 && x < innerWidth && y < innerHeight
 
-  // The paper is on top, apart from what it holds itself.
-  function showsSubject(point, element) {
+  // What lies under a point, top first. At the window's very edge a hit test can
+  // return nothing, which answers no question about the point.
+  function stackAt(point) {
     const stack = document.elementsFromPoint(point.x, point.y)
+    return stack.length ? stack : null
+  }
+
+  // The paper is on top, apart from what it holds itself; null when undecided.
+  function showsSubject(point, element) {
+    const stack = stackAt(point)
+    if (!stack) return null
     const depth = stack.indexOf(element)
     return (
       depth >= 0 &&
@@ -184,16 +192,17 @@
     )
   }
 
+  // Null when undecided.
   function showsBoard(point) {
     const home = document.querySelector('.wz-home')
-    return document
-      .elementsFromPoint(point.x, point.y)
-      .every(
-        (element) =>
-          element.contains(home) ||
-          element.matches('.wz-home main, .wz-home main > section') ||
-          !paints(element),
-      )
+    const stack = stackAt(point)
+    if (!stack) return null
+    return stack.every(
+      (element) =>
+        element.contains(home) ||
+        element.matches('.wz-home main, .wz-home main > section') ||
+        !paints(element),
+    )
   }
 
   function hasTextAt(element, { x, y }) {
@@ -242,18 +251,23 @@
     )
   }
 
-  // Indexes of the samples with paper inside the edge and board outside it.
+  // 'board' is paper inside the edge and board outside it. A 'no' from either
+  // side settles a point as 'offBoard', even when the other side is undecided.
+  function standingOf(sample) {
+    if (!inWindow(sample.inside) || !inWindow(sample.outside)) return 'outside'
+    const answers = [
+      showsSubject(sample.inside, subjects.get(sample.id).element),
+      showsBoard(sample.outside),
+    ]
+    if (answers.includes(false)) return 'offBoard'
+    return answers.includes(null) ? 'undecided' : 'board'
+  }
+
+  // The standing of every sample in this window, in the samples' order.
   function onBoard(samples) {
     inject(EVERYTHING_HITTABLE)
     try {
-      return samples.flatMap((sample, index) =>
-        inWindow(sample.inside) &&
-        inWindow(sample.outside) &&
-        showsSubject(sample.inside, subjects.get(sample.id).element) &&
-        showsBoard(sample.outside)
-          ? [index]
-          : [],
-      )
+      return samples.map(standingOf)
     } finally {
       restore()
     }
