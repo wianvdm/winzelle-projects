@@ -275,17 +275,30 @@ const WIDTHS_BY_SIZE: Record<number, number[]> = {
   390: [390, 320],
 }
 
-const reflowEntry = (size: number, result: unknown) =>
-  entry(size, result, 'job-note-open')
+// The states whose steps feed G6.
+const REFLOW_STATES = ['job-note-open', 'long-suburb']
 
-const reflowed = (sizes = SIZES) =>
-  sizes.map((size) =>
-    reflowEntry(size, {
-      runs: WIDTHS_BY_SIZE[size]!.map((width) => reflowRun(width)),
-    }),
-  )
+describe.each(REFLOW_STATES)('G6 in the state %s', (state) => {
+  const reflowEntry = (size: number, result: unknown) =>
+    entry(size, result, state)
 
-describe('G6 in the state job-note-open', () => {
+  const reflowedIn = (name: string, sizes = SIZES) =>
+    sizes.map((size) =>
+      entry(
+        size,
+        { runs: WIDTHS_BY_SIZE[size]!.map((width) => reflowRun(width)) },
+        name,
+      ),
+    )
+
+  // The state under test as given; the other one fully good.
+  const reflowed = (sizes = SIZES) => [
+    ...REFLOW_STATES.filter((other) => other !== state).flatMap((other) =>
+      reflowedIn(other),
+    ),
+    ...reflowedIn(state, sizes),
+  ]
+
   const g6 = {
     id: 'G6',
     own: { G6: { runs: REFLOW_WIDTHS.map((w) => reflowRun(w)) } },
@@ -296,7 +309,7 @@ describe('G6 in the state job-note-open', () => {
     const { gate } = run(g6, reflowed())
     expect(gate.failures).toEqual([])
     expect(gate.status).toBe('pass')
-    expect(gate.summary).toContain('320 (job-note-open at 390): sw 320/320')
+    expect(gate.summary).toContain(`320 (${state} at 390): sw 320/320`)
     expect(outcome(g6, reflowed()).ok).toBe(true)
   })
 
@@ -340,7 +353,7 @@ describe('G6 in the state job-note-open', () => {
     expect(gate.failures).toEqual([
       expect.objectContaining({
         text: expect.stringContaining(
-          `job-note-open at 390, width ${width}: ${text}`,
+          `${state} at 390, width ${width}: ${text}`,
         ),
         width,
       }),
@@ -361,7 +374,7 @@ describe('G6 in the state job-note-open', () => {
     const bySize = [...reflowed(), reflowEntry(390, result)]
     const { gate } = run(g6, bySize)
     expect(gate.status).toBe('unknown')
-    expect(gate.summary).toContain('not measured: job-note-open at 390')
+    expect(gate.summary).toContain(`not measured: ${state} at 390`)
     expect(outcome(g6, bySize).ok).toBe(false)
   })
 
@@ -377,7 +390,7 @@ describe('G6 in the state job-note-open', () => {
     expect(gate.status).toBe('fail')
     expect(gate.failures).toEqual([
       expect.objectContaining({
-        text: `job-note-open at 390, width 320: ${text}`,
+        text: `${state} at 390, width 320: ${text}`,
       }),
     ])
   })
@@ -387,7 +400,9 @@ describe('G6 in the state job-note-open', () => {
     const bySize = [...reflowed([1280, 1440]), short]
     const { gate } = run(g6, bySize)
     expect(gate.status).toBe('unknown')
-    expect(gate.summary).toMatch(/; not measured: job-note-open at width 320$/)
+    expect(gate.summary).toMatch(
+      new RegExp(`; not measured: ${state} at width 320$`),
+    )
     expect(outcome(g6, bySize).ok).toBe(false)
   })
 
@@ -395,7 +410,7 @@ describe('G6 in the state job-note-open', () => {
     const { gate } = run(g6, reflowed([1280, 1440]))
     expect(gate.status).toBe('unknown')
     expect(gate.summary).toContain(
-      'not measured: job-note-open at 390, job-note-open at width 320, job-note-open at width 390',
+      `not measured: ${state} at 390, ${state} at width 320, ${state} at width 390`,
     )
   })
 
@@ -404,8 +419,10 @@ describe('G6 in the state job-note-open', () => {
     expect(gate.status).toBe('unknown')
     expect(gate.summary).toContain(
       `not measured: ${[
-        ...labels('job-note-open'),
-        ...REFLOW_WIDTHS.map((width) => `job-note-open at width ${width}`),
+        ...REFLOW_STATES.flatMap(labels),
+        ...REFLOW_STATES.flatMap((name) =>
+          REFLOW_WIDTHS.map((width) => `${name} at width ${width}`),
+        ),
       ].join(', ')}`,
     )
     expect(outcome(g6, []).ok).toBe(false)
@@ -415,41 +432,85 @@ describe('G6 in the state job-note-open', () => {
     const bad = reflowEntry(390, { runs: [reflowRun(320, sideways)] })
     const { gate } = run(g6, [bad])
     expect(gate.status).toBe('fail')
-    expect(gate.summary).toContain('job-note-open at width 1920')
+    expect(gate.summary).toContain(`${state} at width 1920`)
   })
+})
 
-  // A page that only answers what the step asks, to hold its widths to the
-  // verdict's before the note exists on a real one.
-  async function runShippedStep(noteOpen: boolean) {
-    const { steps } = await discover()
-    const step = steps.find(
-      (found: { file: string }) => found.file === 'g06-job-note-open.mjs',
-    )
-    const bySize = []
-    for (const size of step.sizes) {
-      let width = 0
-      const page = {
-        send: async (_method: string, params: { width: number }) => {
-          width = params.width
-        },
-        call: async (name: string) =>
-          name === 'reflow' ? inPage(width) : { rest: true, moving: [] },
-        evaluate: async () => noteOpen,
-      }
-      const result = await step.run(page, { size })
-      bySize.push(reflowEntry(size, result))
+// What the shipped long-suburb step reads from its field.
+const SUBURB = 'Lovemore Heights, Gqeberha'
+const wholeField = { value: SUBURB, scrollWidth: 240, clientWidth: 240 }
+
+// A page that only answers what a step asks, to hold its widths to the
+// verdict's. `read` stands for what the step reads from the page.
+async function runShippedStep(state: string, read: (width: number) => unknown) {
+  const { steps } = await discover()
+  const step = steps.find(
+    (found: { file: string }) => found.file === `g06-${state}.mjs`,
+  )
+  const bySize = []
+  for (const size of step.sizes) {
+    let width = 0
+    const page = {
+      send: async (_method: string, params: { width: number }) => {
+        width = params.width
+      },
+      call: async (name: string) =>
+        name === 'reflow' ? inPage(width) : { rest: true, moving: [] },
+      evaluate: async () => read(width),
     }
-    return bySize
+    const result = await step.run(page, { size })
+    bySize.push(entry(size, result, state))
   }
+  return bySize
+}
 
-  it('gets every reflow width from the shipped step', async () => {
-    const { gate } = run(g6, await runShippedStep(true))
+describe('the shipped G6 steps', () => {
+  const g6 = {
+    id: 'G6',
+    own: { G6: { runs: REFLOW_WIDTHS.map((w) => reflowRun(w)) } },
+  }
+  const noteRuns = (open: boolean) =>
+    runShippedStep('job-note-open', () => open)
+  const suburbRuns = (read: (width: number) => unknown) =>
+    runShippedStep('long-suburb', read)
+
+  it('get every reflow width, each for its own state', async () => {
+    const bySize = [
+      ...(await noteRuns(true)),
+      ...(await suburbRuns(() => wholeField)),
+    ]
+    const { gate } = run(g6, bySize)
     expect(gate.status).toBe('pass')
   })
 
-  it('refuses to measure a note that folded', async () => {
-    await expect(runShippedStep(false)).rejects.toThrow(
+  it('refuse to measure a note that folded', async () => {
+    await expect(noteRuns(false)).rejects.toThrow(
       'the note is not open at width 1280',
+    )
+  })
+
+  it.each([
+    ['is gone', null],
+    ['lost its text', { ...wholeField, value: '' }],
+  ])('refuse to measure a suburb field that %s', async (_name, field) => {
+    await expect(suburbRuns(() => field)).rejects.toThrow(
+      'the suburb field does not hold the text at width 1280',
+    )
+  })
+
+  const cutBelow = (limit: number) => (width: number) =>
+    width < limit ? { ...wholeField, clientWidth: 170 } : wholeField
+
+  it('refuse a suburb cut off at 390px', async () => {
+    await expect(suburbRuns(cutBelow(391))).rejects.toThrow(
+      'the suburb is cut off in its field at width 390: 240px of text in 170px',
+    )
+  })
+
+  it('report, and allow, a suburb cut off under 390px', async () => {
+    const bySize = await suburbRuns(cutBelow(390))
+    expect(JSON.stringify(bySize)).toContain(
+      '"width":320,"suburbField":{"scrollWidth":240,"clientWidth":170}',
     )
   })
 })
@@ -513,6 +574,17 @@ describe('steps for G4, G5, G6 and G10', () => {
       )
     },
   )
+
+  it('ships the G6 step for long-suburb at three sizes', async () => {
+    const found = await discover()
+    expect(found.steps).toContainEqual(
+      expect.objectContaining({
+        gate: 'G6',
+        sizes: SIZES,
+        states: ['long-suburb'],
+      }),
+    )
+  })
 
   it.each(['G5', 'G6', 'G10'])(
     'ships the %s step for job-note-open at three sizes',

@@ -25,6 +25,8 @@ const REFLOWING = {
 // the sheet and Our work change height.
 const PARTS = [
   { selector: '.wz-opening', moves: 'nothing' },
+  // Above the tray: it keeps its box whatever its job row and carbon copy say.
+  { selector: '.wz-docket', moves: 'nothing' },
   { selector: '#wz-what-title', moves: 'nothing' },
   { selector: '.wz-tray-how', moves: 'nothing' },
   { selector: '.wz-symptom-lead:not(.wz-tiles-lead)', moves: 'nothing' },

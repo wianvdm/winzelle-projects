@@ -21,6 +21,7 @@ import {
 import { Grain } from './OpeningScreen.tsx'
 import { REVEAL_CLEARANCE_PX, STICKY_CLEARANCE_PX } from './StickyBar.tsx'
 import { SymptomSlips } from './SymptomSlips.tsx'
+import { WorksDocket } from './WorksDocket.tsx'
 // The shared board styles first, so this section's rules override them.
 import '../next.css'
 import './trades.css'
@@ -114,9 +115,9 @@ function TradeTile({ trade, open }: { trade: Trade; open: boolean }) {
 }
 
 /**
- * What needs doing? (spec S3, #wz-what): the tray of drawn tiles, the
- * explorer sheet and the "Not sure" card. Below 1100px they stack in this
- * order; wider, the sheet sits beside the tray and the card under the tray.
+ * What needs doing? (spec S3, #wz-what): the works docket, the tray of drawn
+ * tiles, the explorer sheet and the "Not sure" card. Below 1100px they stack
+ * in this order; wider, the sheet sits beside the other three.
  */
 export function TradeBoard() {
   const pickState = usePickState()
@@ -124,6 +125,7 @@ export function TradeBoard() {
   return (
     <section id={WHAT_SECTION_ID} aria-labelledby="wz-what-title">
       <div className="wz-wrap wz-needs">
+        <WorksDocket />
         <div className="wz-tray">
           <h2 className="wz-h2" id="wz-what-title">
             {whatNeedsDoing.heading}

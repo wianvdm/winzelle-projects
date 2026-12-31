@@ -46,6 +46,7 @@ const sheetAt = (x: number, y: number): Box => ({ x, y, w: 700, h: 1200 })
 // The tray before a press and after one that shortens the status line by 21px.
 const BEFORE: Boxes = {
   '.wz-opening': [box(0, 700)],
+  '.wz-docket': [box(620, 180)],
   '#wz-what-title': [box(730, 30)],
   '.wz-tray-how': [box(766, 42)],
   '.wz-symptom-lead:not(.wz-tiles-lead)': [box(822, 20)],
@@ -270,6 +271,16 @@ const WRONG_PLACES: [string, Boxes, string][] = [
     'the tiles moved further than the status line changed',
     moved('.wz-tile', [box(1115, 90), box(1227, 90)]),
     '.wz-tile',
+  ],
+  [
+    'the docket grew and the tray did not follow',
+    moved('.wz-docket', [box(620, 200)]),
+    '.wz-docket',
+  ],
+  [
+    'the docket moved sideways',
+    moved('.wz-docket', [{ ...box(620, 180), x: 8 }]),
+    '.wz-docket',
   ],
   [
     'the status line moved down',
