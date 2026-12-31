@@ -13,18 +13,20 @@ import {
 } from '../../content/next/index.ts'
 import { drawingsByTrade, type DrawingView } from '../drawings/index.ts'
 import { usePickState } from '../pick-state.tsx'
-import { buildWhatsAppLink, tradeMessage } from '../whatsapp.ts'
+import { buildWhatsAppLink, messageFor } from '../whatsapp.ts'
 import { PhotoPrint } from './Lightbox.tsx'
 import { STICKY_CLEARANCE_PX } from './StickyBar.tsx'
 
 export const PANEL_ID = 'wz-panel'
-export const PANEL_WHATSAPP_ID = 'wz-panel-wa'
+const PANEL_WHATSAPP_ID = 'wz-panel-wa'
 const PANEL_NAME_ID = 'wz-panel-name'
 
 /** Below this the sheet stacks under the tiles and the key under the drawing. */
 export const ONE_COLUMN_QUERY = '(max-width: 1099px)'
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)'
 const KEY_LABEL = 'Parts of the drawing'
+// Marks the sheet's trade as a sample while the visitor has picked none.
+const EXAMPLE_LABEL = 'For example'
 
 // The print is about 240px wide beside the involves copy and at most 320px
 // on one column.
@@ -170,8 +172,8 @@ function usePartState(tradeId: TradeId) {
  * involves, and a matching photo.
  */
 export function ExplorerSheet() {
-  const { openTradeId } = usePickState()
-  const trade = getTrade(openTradeId)
+  const pickState = usePickState()
+  const trade = getTrade(pickState.openTradeId)
   const TradeDrawing = drawingsByTrade[trade.id]
   const [view, setView] = useState<DrawingView>('problem')
   const { held, hot, landing, setState } = usePartState(trade.id)
@@ -217,6 +219,9 @@ export function ExplorerSheet() {
       <div className="wz-panel-head">
         <div>
           <div aria-live="polite">
+            {!pickState.pickedTradeId && (
+              <p className="wz-panel-example wz-voice">{EXAMPLE_LABEL}</p>
+            )}
             <h3 className="wz-h3 wz-panel-name" id={PANEL_NAME_ID}>
               {trade.label}
             </h3>
@@ -226,7 +231,7 @@ export function ExplorerSheet() {
             <a
               className="wz-whatsapp"
               id={PANEL_WHATSAPP_ID}
-              href={buildWhatsAppLink(tradeMessage(trade))}
+              href={buildWhatsAppLink(messageFor('panel', pickState))}
               target="_blank"
               rel="noopener"
             >

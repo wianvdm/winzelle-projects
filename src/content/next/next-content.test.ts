@@ -19,6 +19,7 @@ import {
   workPhotos,
   workPhotosFor,
 } from './photos.ts'
+import { getSymptom, symptoms } from './symptoms.ts'
 import { getTrade, trades } from './trades.ts'
 
 const TRADE_ORDER = [
@@ -169,6 +170,48 @@ describe('work photos', () => {
       expect(panelId).toBeTruthy()
       expect(getWorkPhoto(panelId as string).trades).toContain(trade.id)
     }
+  })
+})
+
+describe('symptom slips', () => {
+  it('lists the five slips in order with their labels, trades and draft wording', () => {
+    expect(symptoms).toEqual([
+      {
+        id: 'water',
+        label: 'Water coming in?',
+        tradeId: 'damp',
+        message: 'Hello Winzelle, water is coming in at my property.',
+      },
+      {
+        id: 'crack',
+        label: 'Wall cracked?',
+        tradeId: 'cracks',
+        message: 'Hello Winzelle, a wall at my property has cracked.',
+      },
+      {
+        id: 'paving',
+        label: 'Paving sunk?',
+        tradeId: 'paving',
+        message: 'Hello Winzelle, the paving at my property has sunk.',
+      },
+      {
+        id: 'paint',
+        label: 'Paint peeling?',
+        tradeId: 'painting',
+        message: 'Hello Winzelle, the paint at my property is peeling.',
+      },
+      {
+        id: 'other',
+        label: 'Something else?',
+        tradeId: 'other',
+        message:
+          "Hello Winzelle, I have a problem at my property that I can't put a name to.",
+      },
+    ])
+  })
+
+  it('finds a slip by its id', () => {
+    expect(getSymptom('paint').tradeId).toBe('painting')
   })
 })
 

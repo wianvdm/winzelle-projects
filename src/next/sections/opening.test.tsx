@@ -18,12 +18,14 @@ const FOCUSABLE = 'a[href], button, input, select, textarea, [tabindex]'
 
 function renderOpening() {
   return render(
-    <LightboxProvider>
-      <OpeningScreen
-        whatsappHref={buildWhatsAppLink(defaultMessage())}
-        currentSectionId={null}
-      />
-    </LightboxProvider>,
+    <PickStateProvider>
+      <LightboxProvider>
+        <OpeningScreen
+          whatsappHref={buildWhatsAppLink(defaultMessage())}
+          currentSectionId={null}
+        />
+      </LightboxProvider>
+    </PickStateProvider>,
   )
 }
 

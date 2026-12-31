@@ -1,11 +1,14 @@
 // WhatsApp click-to-chat links (spec "WhatsApp message rules"). Every link
 // is https://wa.me/<number>?text=<encodeURIComponent(message)> and every
-// message ends with MESSAGE_ENDING. Labels stay short and general
-// (whatsappLabels in src/content/next/contact.ts); the picked trade or photo
-// only ever goes in the message, never in a label.
+// message ends with MESSAGE_ENDING, followed by the suburb once one is
+// typed. Labels stay short and general (whatsappLabels in
+// src/content/next/contact.ts); the symptom, trade, suburb or photo only
+// ever goes in the message, never in a label.
 
 import { contactFacts } from '../content/next/contact.ts'
-import type { Trade } from '../content/next/trades.ts'
+import { getSymptom, type SymptomId } from '../content/next/symptoms.ts'
+import { getTrade, type Trade, type TradeId } from '../content/next/trades.ts'
+import type { PickState } from './pick-state.tsx'
 
 const MESSAGE_ENDING = " I'll send a photo. My suburb is: "
 
@@ -72,4 +75,47 @@ export function photoMessage(caption: string): string {
     `Hello Winzelle, I saw your photo “${caption}”. I'd like to ask about a job like this.` +
     MESSAGE_ENDING
   )
+}
+
+export function symptomMessage(symptomId: SymptomId): string {
+  return getSymptom(symptomId).message + MESSAGE_ENDING
+}
+
+export function withSuburb(message: string, suburb: string): string {
+  return message + suburb.trim()
+}
+
+/** Which link is asking: general is the hero, sticky bar and contact card. */
+export type MessageKind = 'general' | 'story' | 'panel' | 'unsure' | 'work'
+
+export type MessageState = Pick<
+  PickState,
+  'pickedTradeId' | 'openTradeId' | 'workTradeId' | 'symptomId' | 'suburb'
+>
+
+/** A chosen symptom outranks the trade; `fallback` is for having neither. */
+function chosenMessage(
+  symptomId: SymptomId | null,
+  tradeId: TradeId | null,
+  fallback: () => string,
+): string {
+  if (symptomId) return symptomMessage(symptomId)
+  return tradeId ? tradeMessage(getTrade(tradeId)) : fallback()
+}
+
+const messagesByKind: Record<MessageKind, (state: MessageState) => string> = {
+  general: ({ symptomId, pickedTradeId }) =>
+    chosenMessage(symptomId, pickedTradeId, defaultMessage),
+  story: ({ symptomId, pickedTradeId }) =>
+    chosenMessage(symptomId, pickedTradeId, storyMessage),
+  // The sheet always shows a trade, so its fallback is never reached.
+  panel: ({ symptomId, openTradeId }) =>
+    chosenMessage(symptomId, openTradeId, defaultMessage),
+  unsure: unsureMessage,
+  work: ({ workTradeId }) =>
+    workMessage(workTradeId ? getTrade(workTradeId) : null),
+}
+
+export function messageFor(kind: MessageKind, state: MessageState): string {
+  return withSuburb(messagesByKind[kind](state), state.suburb)
 }

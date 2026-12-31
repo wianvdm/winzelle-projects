@@ -13,6 +13,9 @@ export const HERO_WHATSAPP_ID = 'wz-hero-wa'
 /** Height the sticky bar covers at the top of the window, plus a margin. */
 export const STICKY_CLEARANCE_PX = 72
 
+/** Clearance over the explorer sheet when a symptom slip brings it into view. */
+export const REVEAL_CLEARANCE_PX = 76
+
 interface StickyBarProps extends SectionLinksProps {
   whatsappHref: string
 }
