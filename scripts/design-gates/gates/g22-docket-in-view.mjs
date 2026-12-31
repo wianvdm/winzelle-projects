@@ -42,6 +42,7 @@ function isHitTested({ hits }) {
 
 function kindOf(data) {
   if (data?.exists === false) return 'absent'
+  if (data?.doubled) return 'doubled'
   const isRead =
     data?.exists === true &&
     typeof data.shown === 'boolean' &&
@@ -107,12 +108,13 @@ function failuresOf({ step, state, size, reading, data }) {
 function statusOf(measurements, failures) {
   if (failures.length) return 'fail'
   if (!measurements.length) return 'unknown'
-  if (measurements.every(({ kind }) => kind === 'absent')) return 'skipped'
   return measurements.every(isComplete) ? 'pass' : 'unknown'
 }
 
 function lineOf(measurement) {
   const { reading, kind, data } = measurement
+  if (kind === 'doubled')
+    return `${reading.name}: more than one ${data.doubled.join(', ')}`
   if (kind !== 'measured') return `${reading.name}: ${CARBON_SELECTOR} ${kind}`
   const { box, viewport } = data
   const hitNote = isHitTested(data) ? '' : ', hit test incomplete'
@@ -128,6 +130,14 @@ function measurementsOf(entry) {
   })
 }
 
+// The docket is on the home page by design, so its absence is never a skip.
+function summaryOf(measurements) {
+  if (!measurements.length) return `no measurement at ${COMPUTER_SIZE_PX}px`
+  if (measurements.every(({ kind }) => kind === 'absent'))
+    return 'no docket on the page'
+  return measurements.map(lineOf).join('; ')
+}
+
 export default {
   id: 'G22',
   title: 'Docket in the first screen',
@@ -139,9 +149,7 @@ export default {
     const failures = measured.flatMap(failuresOf)
     return {
       status: statusOf(measurements, failures),
-      summary: measurements.length
-        ? measurements.map(lineOf).join('; ')
-        : `no measurement at ${COMPUTER_SIZE_PX}px`,
+      summary: summaryOf(measurements),
       measured: measured.map(({ reading, state, size, data }) => ({
         reading: reading.name,
         state,

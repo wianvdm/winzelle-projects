@@ -148,7 +148,7 @@ const ofEdge = (inked, points) =>
   points.filter((point) => keyOf(point) === keyOf(inked) && clearOfPins(point))
 
 // No place of a named edge is passed over: none read at all, one on the board
-// without its reading, or one that no window could decide.
+// without its reading, or one that no window could decide or show.
 function isUnread(inked, { points, undecided }, size) {
   const own = ofEdge(inked, points)
   const read = new Set(
@@ -158,22 +158,38 @@ function isUnread(inked, { points, undecided }, size) {
   return own.some((point) => !read.has(point.place))
 }
 
-function unreadLines(result, size) {
-  return result.inked
-    .filter((inked) => inkLineEntry(inked, size))
-    .filter((inked) => isUnread(inked, result, size))
-    .map(({ selector, edge }) => `${selector} ${edge}`)
+const entriesAt = (size) =>
+  INK_LINE_EDGES.filter((entry) => entry.size === size)
+
+// The entry covers one edge of one element: none or two of them measured, or a
+// second one shown but not measured, leaves nothing to judge.
+function onlyEdge({ element, edge }, { inked, shown }) {
+  if (shown[element] !== 1) return undefined
+  const matches = inked.filter(
+    (each) => each.named === element && each.edge === edge,
+  )
+  return matches.length === 1 ? matches[0] : undefined
+}
+
+// Starts from the list, not from what was measured, so that an element that is
+// gone, hidden or no sheet any more cannot pass without a word.
+function unreadEntries(result, size) {
+  return entriesAt(size).filter((entry) => {
+    const inked = onlyEdge(entry, result)
+    return !inked || isUnread(inked, result, size)
+  })
 }
 
 function gapsIn({ result, size }) {
   if (!result) return ['no result']
-  if (!result.subjects.length) return ['no subject']
-  if (!result.points.some(counts)) return ['no counted point']
+  const unread = unreadEntries(result, size).map(
+    ({ element, edge }) => `no reading of the ink line on ${element} ${edge}`,
+  )
+  if (!result.subjects.length) return ['no subject', ...unread]
+  if (!result.points.some(counts)) return ['no counted point', ...unread]
   return [
     ...blindEdges(result, size).map((edge) => `no counted point on ${edge}`),
-    ...unreadLines(result, size).map(
-      (edge) => `no reading of the ink line on ${edge}`,
-    ),
+    ...unread,
   ]
 }
 
@@ -209,9 +225,9 @@ function inkLine(inked, points, size) {
 
 function inkLinesOf(size, results) {
   const points = results.flatMap((result) => result.points)
-  return results
-    .flatMap((result) => result.inked)
-    .filter((inked) => inkLineEntry(inked, size))
+  return entriesAt(size)
+    .flatMap((entry) => results.map((result) => onlyEdge(entry, result)))
+    .filter(Boolean)
     .map((inked) => inkLine(inked, points, size))
 }
 

@@ -157,7 +157,7 @@ function browser({ sheet, cover, named, pixel, scale = 1 }: Scene) {
       elementsFromPoint,
       querySelector: () => home,
       querySelectorAll: (selector: string) =>
-        selector === '.wz-home *' ? [paper] : [],
+        selector === '.wz-home *' || selector === named ? [paper] : [],
     },
   })
   return { window, functions }
@@ -285,6 +285,23 @@ describe("G17's step", () => {
     const lined = result.points.filter((point) => point.named)
     expect(lined.map((point) => point.place)).toEqual([...Array(12).keys()])
     expect(onEdge(lined, 'top')).toHaveLength(12)
+  })
+
+  it('counts the shown elements each entry names', async () => {
+    const sheet = { top: 100, bottom: 200 }
+    const scene = { scrollHeight: ONE_WINDOW, sheet }
+    const found = await measure({ ...scene, named: '.wz-docket' })
+    expect(found.shown).toEqual({ '.wz-docket': 1 })
+    expect((await measure(scene)).shown).toEqual({ '.wz-docket': 0 })
+  })
+
+  it('leaves open a place of a named edge that no window shows', async () => {
+    // 4px above this top edge is above the document, so no window holds it.
+    const sheet = { top: 2, bottom: 200 }
+    const scene = { scrollHeight: ONE_WINDOW, sheet }
+    const named = await measure({ ...scene, named: '.wz-docket' })
+    expect(onEdge(named.undecided, 'top')).toHaveLength(12)
+    expect((await measure(scene)).undecided).toEqual([])
   })
 
   it('reads no line on an element that no entry names', async () => {

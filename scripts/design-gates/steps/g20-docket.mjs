@@ -54,6 +54,22 @@ async function expectAllListed(page) {
   }
 }
 
+// The overlap library measures the first shown match and passes a hidden side,
+// so each side has to be one shown element before anything is measured.
+const SIDES = [DOCKET, ...NEIGHBOURS]
+
+async function expectEachOneShown(page) {
+  const wrong =
+    await page.evaluate(`${JSON.stringify(SIDES)}.flatMap((selector) => {
+    const found = [...document.querySelectorAll(selector)]
+    const shown = found.filter(window.__probe.shared.isShown).length
+    if (found.length === 1 && shown === 1) return []
+    return [selector + ' (' + found.length + ' found, ' + shown + ' shown)']
+  })`)
+  if (wrong.length)
+    throw new Error(`not one shown element: ${wrong.join(', ')}`)
+}
+
 async function expectLongSuburb(page) {
   const value = await page.evaluate(
     `document.querySelector(${JSON.stringify(FIELD)})?.value`,
@@ -68,6 +84,7 @@ export default {
   states: ['load', 'slip-chosen', 'long-suburb'],
   async run(page, context) {
     await expectAllListed(page)
+    await expectEachOneShown(page)
     if (context.state === 'long-suburb') await expectLongSuburb(page)
     return context.overlapPairs(PAIRS)
   },

@@ -165,10 +165,25 @@ describe('G22 Docket in the first screen', () => {
     expect(verdict(withReading('typed', change)).status).toBe('fail')
   })
 
-  it('skips only when no reading found a docket', () => {
+  it('is unknown, never skipped, when no reading found a docket', () => {
     const none = { exists: false, viewport: COMPUTER }
 
-    expect(verdict(entry({ load: none, typed: none })).status).toBe('skipped')
+    expect(verdict(entry({ load: none, typed: none }))).toMatchObject({
+      status: 'unknown',
+      summary: 'no docket on the page',
+    })
+  })
+
+  it.each(KEYS)('is unknown when the reading %s found two of a part', (key) => {
+    const doubled = {
+      exists: true,
+      viewport: COMPUTER,
+      doubled: ['.wz-docket'],
+    }
+    const result = verdict(entry({ ...good.result, [key]: doubled }))
+
+    expect(result.status).toBe('unknown')
+    expect(result.summary).toContain(`${NAMES[key]}: more than one .wz-docket`)
   })
 
   it.each<[string, G22Entry[]]>([

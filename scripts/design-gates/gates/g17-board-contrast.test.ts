@@ -25,20 +25,67 @@ function point(overrides: Partial<G17Point> = {}): G17Point {
   }
 }
 
+const docketTop = {
+  id: 2,
+  named: '.wz-docket',
+  selector: 'div.wz-docket',
+  edge: 'top',
+}
+
+// The line's reading at device scale 2, the one that judges.
+const scaledLine = (ratio: number, scale = 2) => ({
+  scale,
+  ratio,
+  colour: '#102e44',
+  outside: '#b2c5d6',
+})
+
+// The bar's tag paper inside the edge, the line's readings beside it.
+const lined = (ratio: number, overrides: Partial<G17Point> = {}) =>
+  point({
+    ...docketTop,
+    place: 0,
+    content: true,
+    ratio: 1.58,
+    inside: '#edf3f7',
+    line: { ratio: 1.5, colour: '#8599a8' },
+    scaledLine: scaledLine(ratio),
+    ...overrides,
+  })
+
+const unlined = (overrides: Partial<G17Point> = {}) =>
+  lined(1, { line: undefined, scaledLine: undefined, ...overrides })
+
+// The phone page's one docket, shown and read, as G17's entry asks of it.
+function withDocket(result: G17Result): G17Result {
+  return {
+    ...result,
+    subjects: [...result.subjects, { selector: docketTop.selector }],
+    points: [...result.points, lined(7)],
+    inked: [{ ...docketTop, places: 3 }],
+    shown: { '.wz-docket': 1 },
+  }
+}
+
+// A page at 390 gets its docket unless the test says what was inked, or the
+// page has no sheet at all.
 function entry(size: number, result: Partial<G17Result> = {}): G17Entry {
+  const page: G17Result = {
+    subjects: [{ selector: 'div.sheet' }],
+    points: [point()],
+    undecided: [],
+    inked: [],
+    shown: {},
+    lighter: { count: 0, positions: [] },
+    board: '#b2c5d6',
+    ...result,
+  }
+  const needsDocket = size === 390 && !result.inked && !!page.subjects.length
   return {
     step: 'g17-board-contrast',
     state: 'load',
     size,
-    result: {
-      subjects: [{ selector: 'div.sheet' }],
-      points: [point()],
-      undecided: [],
-      inked: [],
-      lighter: { count: 0, positions: [] },
-      board: '#b2c5d6',
-      ...result,
-    },
+    result: needsDocket ? withDocket(page) : page,
   }
 }
 
@@ -222,37 +269,9 @@ describe('G17 Board contrast', () => {
 })
 
 describe('G17 edge judged by its ink line', () => {
-  const docketTop = {
-    id: 2,
-    named: '.wz-docket',
-    selector: 'div.wz-docket',
-    edge: 'top',
-  }
   const inked = [{ ...docketTop, places: 3 }]
-
-  // The line's reading at device scale 2, the one that judges.
-  const scaledLine = (ratio: number, scale = 2) => ({
-    scale,
-    ratio,
-    colour: '#102e44',
-    outside: '#b2c5d6',
-  })
-
-  // The bar's tag paper inside the edge, the line's readings beside it.
-  const lined = (ratio: number, overrides: Partial<G17Point> = {}) =>
-    point({
-      ...docketTop,
-      place: 0,
-      content: true,
-      ratio: 1.58,
-      inside: '#edf3f7',
-      line: { ratio: 1.5, colour: '#8599a8' },
-      scaledLine: scaledLine(ratio),
-      ...overrides,
-    })
-
-  const unlined = (overrides: Partial<G17Point> = {}) =>
-    lined(1, { line: undefined, scaledLine: undefined, ...overrides })
+  const shown = { '.wz-docket': 1 }
+  const gap = '390: no reading of the ink line on .wz-docket top'
 
   // A counted sheet beside the docket, as on the page.
   const docketAt = (
@@ -263,7 +282,12 @@ describe('G17 edge judged by its ink line', () => {
     verdict(
       ...SIZES.map((each) =>
         each === size
-          ? entry(each, { points: [point(), ...points], inked, ...result })
+          ? entry(each, {
+              points: [point(), ...points],
+              inked,
+              shown,
+              ...result,
+            })
           : entry(each),
       ),
     )
@@ -343,9 +367,7 @@ describe('G17 edge judged by its ink line', () => {
       lined(7, { line: { ratio: 7, colour: '#102e44' }, ...overrides }),
     ])
     expect(result.status).toBe('unknown')
-    expect(result.summary).toContain(
-      '390: no reading of the ink line on div.wz-docket top',
-    )
+    expect(result.summary).toContain(gap)
   })
 
   it('cannot pass with one place without its reading', () => {
@@ -391,12 +413,56 @@ describe('G17 edge judged by its ink line', () => {
   ])('cannot pass with %s', (_, points) => {
     const result = docketAt(390, points)
     expect(result.status).toBe('unknown')
-    expect(result.summary).toContain(
-      '390: no reading of the ink line on div.wz-docket top',
-    )
+    expect(result.summary).toContain(gap)
     expect(result.summary).toContain(
       'judged by its ink line at device scale 2: no reading',
     )
+  })
+
+  const second = { ...docketTop, id: 3, places: 3 }
+
+  it.each([
+    ['no docket on the page', { inked: [], shown: { '.wz-docket': 0 } }, []],
+    ['a docket that is no sheet', { inked: [] }, []],
+    ['a hidden docket', { inked: [], shown: { '.wz-docket': 0 } }, []],
+    [
+      'two dockets',
+      { inked: [...inked, second], shown: { '.wz-docket': 2 } },
+      [lined(7), lined(7, { id: 3 })],
+    ],
+    [
+      'a second docket that is no sheet',
+      { shown: { '.wz-docket': 2 } },
+      [lined(7)],
+    ],
+    ['the edge wholly off the board', {}, []],
+  ])('cannot pass with %s, and names the entry', (_, result, points) => {
+    const judged = docketAt(390, points, result)
+    expect(judged.status).toBe('unknown')
+    expect(judged.summary).toContain(gap)
+  })
+
+  it.each([
+    ['no subject', { subjects: [], points: [] }],
+    ['no counted point', { points: [] }],
+  ])('names the entry beside a size with %s', (_, result) => {
+    const judged = docketAt(390, [], { ...result, inked: [] })
+    expect(judged.status).toBe('unknown')
+    expect(judged.summary).toContain(gap)
+  })
+
+  it('judges neither of two dockets by its line', () => {
+    const judged = docketAt(390, [lined(7), lined(7, { id: 3 })], {
+      inked: [...inked, second],
+      shown: { '.wz-docket': 2 },
+    })
+    expect(judged.measured[2].inkLines).toEqual([])
+  })
+
+  it('keeps a failure beside a missing docket', () => {
+    const bad = point({ ratio: 1.2 })
+    const judged = docketAt(390, [bad], { inked: [] })
+    expect(judged.status).toBe('fail')
   })
 
   it('judges the other edges of the docket as a sheet', () => {

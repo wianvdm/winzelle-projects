@@ -13,17 +13,29 @@ const UNNAMED_PHOTO = `${PHOTO_OPENING}”`
 
 const WATER_SLIP = '.wz-symptom-slip[data-symptom="water"]'
 const FIELD = '#wz-docket-suburb'
+// A scenario cannot count, and a second docket changes no link: this matches
+// nothing beside a second docket or field, so the run stops.
+const FIELD_ALONE = `.wz-needs:not(:has(.wz-docket ~ .wz-docket, .wz-docket-suburb ~ .wz-docket-suburb)) ${FIELD}`
 // A scenario can only press and read links, so naming the text in the selector
 // is how the field is read: the run stops when it no longer holds it.
 const FIELD_AS_TYPED = `${FIELD}[value="${TYPED}"]`
 const CLEAR = '.wz-docket-clear'
 const PHOTO = '.wz-print-open'
+// Pressing it changes nothing and takes the opening action out of the window,
+// which is when the sticky bar shows.
+const FAR_DOWN = '#wz-contact .wz-h2'
 
 // selectorOf (inpage.js) starts a selector at the nearest id and keeps at most
 // five parts, so some links are known by a wrapper they pass through.
+const STICKY = {
+  name: 'sticky bar',
+  id: '#wz-sticky',
+  general: true,
+  away: true,
+}
 const PLACES = [
   { name: 'hero', id: '#wz-hero-wa', general: true },
-  { name: 'sticky bar', id: '#wz-sticky', general: true },
+  STICKY,
   { name: 'contact card', wrapper: 'wz-contact-stack', general: true },
   { name: 'sheet', id: '#wz-panel-wa' },
   { name: 'story', id: '#wz-story' },
@@ -51,19 +63,27 @@ function endingFailures(links, when) {
     )
 }
 
+const absence = (place, reason) => ({
+  selector: place.id ?? `.${place.wrapper}`,
+  text: '',
+  reason,
+})
+
+// A link nobody can see is as good as none.
+function shownFailures(links, place, when) {
+  if (links.some((link) => isAt(link, place) && link.shown)) return []
+  return [absence(place, `${when}: no shown ${place.name} WhatsApp link`)]
+}
+
 // A place with no link would otherwise pass for want of anything to read.
 function placeFailures(links, place, step) {
   const found = links.filter((link) => isAt(link, place))
   if (!found.length)
-    return [
-      {
-        selector: place.id ?? `.${place.wrapper}`,
-        text: '',
-        reason: `${step.when}: no ${place.name} WhatsApp link`,
-      },
-    ]
-  if (!place.general) return []
-  return found
+    return [absence(place, `${step.when}: no ${place.name} WhatsApp link`)]
+  // The sticky bar is away at the top; it is looked for further down.
+  const unseen = place.away ? [] : shownFailures(found, place, step.when)
+  if (!place.general) return unseen
+  const wrong = found
     .filter((link) => link.message !== step.general)
     .map((link) =>
       failureOf(
@@ -71,6 +91,7 @@ function placeFailures(links, place, step) {
         `${step.when}: ${place.name} message is not "${step.general}"`,
       ),
     )
+  return [...unseen, ...wrong]
 }
 
 function stepFailures(links, step) {
@@ -89,13 +110,13 @@ const quotesCaption = (link) =>
 function lightboxFailures(links) {
   const when = 'with a photo open'
   const failures = stepFailures(links, { when, general: DEFAULT_MESSAGE })
-  if (links.some(quotesCaption)) return failures
+  if (links.some((link) => link.shown && quotesCaption(link))) return failures
   return [
     ...failures,
     {
       selector: '#wz-lightbox',
       text: '',
-      reason: `${when}: no link quotes its caption`,
+      reason: `${when}: no shown link quotes its caption`,
     },
   ]
 }
@@ -105,7 +126,7 @@ export default {
   state: 'load',
   async expect(links, context) {
     await context.press(WATER_SLIP)
-    await context.press(FIELD)
+    await context.press(FIELD_ALONE)
     await context.type(TYPED)
     const typed = stepFailures(await context.links(), {
       when: 'after typing the suburb',
@@ -116,9 +137,11 @@ export default {
       when: 'after Clear',
       general: DEFAULT_MESSAGE,
     })
+    await context.press(FAR_DOWN)
+    const away = shownFailures(await context.links(), STICKY, 'down the page')
     // Reported now: a lost suburb would otherwise stop the run at the next
     // press and leave these unread.
-    const failures = [...typed, ...cleared]
+    const failures = [...typed, ...cleared, ...away]
     if (failures.length) return failures
     await context.press(FIELD_AS_TYPED)
     await context.press(PHOTO)

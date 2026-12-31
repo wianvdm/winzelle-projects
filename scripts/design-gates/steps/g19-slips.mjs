@@ -26,7 +26,8 @@ const REFLOWING = {
 const PARTS = [
   { selector: '.wz-opening', moves: 'nothing' },
   // Above the tray: it keeps its box whatever its job row and carbon copy say.
-  { selector: '.wz-docket', moves: 'nothing' },
+  // Hidden or doubled it would count as unmoved, so it has to be one shown box.
+  { selector: '.wz-docket', moves: 'nothing', alone: true },
   { selector: '#wz-what-title', moves: 'nothing' },
   { selector: '.wz-tray-how', moves: 'nothing' },
   { selector: '.wz-symptom-lead:not(.wz-tiles-lead)', moves: 'nothing' },
@@ -54,7 +55,8 @@ const MEASURED_LIST = MEASURED.map((selector) => `'${selector}'`).join()
 const BOXES = `(() => Object.fromEntries([${MEASURED_LIST}].map(
   (selector) => [selector, [...document.querySelectorAll(selector)].map((element) => {
     const { left, top, width, height } = element.getBoundingClientRect()
-    return { x: left + scrollX, y: top + scrollY, w: width, h: height }
+    const shown = window.__probe.shared.isShown(element)
+    return { x: left + scrollX, y: top + scrollY, w: width, h: height, shown }
   })],
 )))()`
 const CHOICE = `(() => ({
@@ -233,6 +235,9 @@ function isAt(box, was, shift) {
   )
 }
 
+const isOneShownBox = (boxes) =>
+  boxes.length === 1 && boxes[0].shown && boxes[0].w > 0 && boxes[0].h > 0
+
 function placeProblems({ before, after }) {
   const change = {
     grown: heightOf(after, STATUS) - heightOf(before, STATUS),
@@ -244,6 +249,8 @@ function placeProblems({ before, after }) {
     // A renamed class must not switch its check off.
     if (!was.length || was.length !== now.length)
       return [`${part.selector} is not on the page as before`]
+    if (part.alone && !(isOneShownBox(was) && isOneShownBox(now)))
+      return [`${part.selector} is not one shown box`]
     const shift = shiftOf(part, change)
     const astray = now.filter((box, index) => !isAt(box, was[index], shift))
     return astray.length ? [`${part.selector} changed place or size`] : []

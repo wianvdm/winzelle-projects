@@ -325,7 +325,10 @@ const suburbPage = {
 
 // A page that only answers what a step asks, to hold its widths to the
 // verdict's. `read` stands for what the step reads from the page.
-async function runShippedStep(state: string, read: (width: number) => unknown) {
+async function runShippedStep(
+  state: string,
+  read: (width: number, expression: string) => unknown,
+) {
   const { steps } = await discover()
   const step = steps.find(
     (found: { file: string }) => found.file === `g06-${state}.mjs`,
@@ -339,7 +342,7 @@ async function runShippedStep(state: string, read: (width: number) => unknown) {
       },
       call: async (name: string) =>
         name === 'reflow' ? inPage(width) : { rest: true, moving: [] },
-      evaluate: async () => read(width),
+      evaluate: async (expression: string) => read(width, expression),
     }
     const result = await step.run(page, { size, state })
     bySize.push(entry(size, result, state))
@@ -509,8 +512,37 @@ describe.each(G6_STATES)('G6 in the state %s', (state) => {
 })
 
 describe('the shipped long-suburb step', () => {
-  const suburbRuns = (read: (width: number) => unknown) =>
+  const suburbRuns = (read: (width: number, expression: string) => unknown) =>
     runShippedStep('long-suburb', read)
+
+  // Runs what the step evaluates on a page that holds these fields.
+  const pageWith =
+    (fields: object[], shown = true) =>
+    (_width: number, expression: string) =>
+      new Function('document', 'window', `return ${expression}`)(
+        { querySelectorAll: () => fields },
+        { __probe: { shared: { isShown: () => shown } } },
+      )
+
+  it('measures one shown field that holds the text', async () => {
+    await expect(suburbRuns(pageWith([wholeField]))).resolves.toHaveLength(3)
+  })
+
+  it.each([
+    ['no field', pageWith([]), 'does not hold the text at width 1280'],
+    [
+      'a hidden field',
+      pageWith([wholeField], false),
+      'the suburb field is not shown at width 1280',
+    ],
+    [
+      'two fields',
+      pageWith([wholeField, wholeField]),
+      '2 suburb fields at width 1280',
+    ],
+  ])('refuses to measure %s', async (_case, read, message) => {
+    await expect(suburbRuns(read)).rejects.toThrow(message)
+  })
 
   it('refuses to measure a suburb field that is gone', async () => {
     await expect(suburbRuns(() => null)).rejects.toThrow(

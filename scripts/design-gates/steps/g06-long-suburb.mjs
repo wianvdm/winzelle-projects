@@ -41,11 +41,16 @@ async function resize(page, width) {
     )
 }
 
-// reflow() reads text nodes, so it cannot see text cut off inside an input.
+// reflow() reads text nodes, so it cannot see text cut off inside an input. A
+// hidden field keeps its value and measures 0 in 0, which would read as whole.
 function readField(page) {
   return page.evaluate(`(() => {
-    const field = document.querySelector(${JSON.stringify(FIELD)})
+    const fields = document.querySelectorAll(${JSON.stringify(FIELD)})
+    if (fields.length > 1) return { problem: fields.length + ' suburb fields' }
+    const [field] = fields
     if (!field) return null
+    if (!window.__probe.shared.isShown(field))
+      return { problem: 'the suburb field is not shown' }
     const { value, scrollWidth, clientWidth } = field
     return { value, scrollWidth, clientWidth }
   })()`)
@@ -53,6 +58,7 @@ function readField(page) {
 
 async function measureAt(page, width) {
   const field = await readField(page)
+  if (field?.problem) throw new Error(`${field.problem} at width ${width}`)
   if (field?.value !== SUBURB)
     throw new Error(`the suburb field does not hold the text at width ${width}`)
   const { scrollWidth, clientWidth } = field

@@ -6,6 +6,7 @@ export interface G22Hit {
 
 export interface G22Reading {
   exists: boolean
+  doubled?: string[]
   shown?: boolean
   text?: string | null
   link?: string | null
@@ -31,7 +32,7 @@ declare const gate: {
   id: 'G22'
   title: 'Docket in the first screen'
   verdict(parts: { G22?: G22Entry[] }): {
-    status: 'pass' | 'fail' | 'skipped' | 'unknown'
+    status: 'pass' | 'fail' | 'unknown'
     summary: string
     measured?: unknown[]
     failures: { selector: string; reason: string; viewport: number | string }[]

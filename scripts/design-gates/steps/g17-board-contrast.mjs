@@ -131,7 +131,7 @@ function inkedEdges(samples) {
 }
 
 async function measureWindow(page, viewport) {
-  const { subjects, pins } = await page.call('g17.scan', INKED_ELEMENTS)
+  const { subjects, pins, shown } = await page.call('g17.scan', INKED_ELEMENTS)
   const samples = subjects.flatMap((subject) => samplesOf(subject, pins))
   const standings = await page.call('g17.onBoard', samples)
   const standing = (...wanted) =>
@@ -165,10 +165,16 @@ async function measureWindow(page, viewport) {
       }
     }),
     inked: inkedEdges(samples),
+    shown,
     lighter: pixels.lighter,
     board: pixels.board,
     settled: standing('board', 'offBoard'),
-    undecided: standing('undecided'),
+    // A place of a named edge that no window shows is as open as an undecided
+    // one.
+    undecided: [
+      ...standing('undecided'),
+      ...standing('outside').filter((sample) => sample.across),
+    ],
   }
 }
 
@@ -190,6 +196,16 @@ function neverSettled(views) {
     edge,
     pinDistance,
   }))
+}
+
+// The most of each named selector that any window showed.
+function mostShown(views) {
+  const shown = {}
+  for (const [name, count] of views.flatMap((view) =>
+    Object.entries(view.shown),
+  ))
+    shown[name] = Math.max(shown[name] ?? 0, count)
+  return shown
 }
 
 function windowTops(scrollHeight, height) {
@@ -227,6 +243,7 @@ async function measureBoard(page, viewport) {
     points,
     undecided: neverSettled(views),
     inked: [...inked.values()],
+    shown: mostShown(views),
     lighter,
     board,
   }

@@ -7,6 +7,14 @@ import {
 
 const SLIP = { role: 'button', name: 'Something else?' }
 const FIELD = '#wz-docket-suburb'
+// Each is read as the first match, so a second one would go unread.
+const SINGLE = [
+  '.wz-docket',
+  CARBON_SELECTOR,
+  '.wz-docket-message',
+  FIELD,
+  '#wz-hero-wa',
+]
 
 // Evaluated in the probed page. The box is in page coordinates, so an earlier
 // scroll cannot move the carbon copy into or out of the first screen. The hit
@@ -15,6 +23,10 @@ const MEASURE_CARBON = `(() => {
   const viewport = { width: window.innerWidth, height: window.innerHeight }
   const docket = document.querySelector('.wz-docket')
   if (!docket) return { exists: false, viewport }
+  const doubled = ${JSON.stringify(SINGLE)}.filter(
+    (selector) => document.querySelectorAll(selector).length > 1,
+  )
+  if (doubled.length) return { exists: true, viewport, doubled }
   const carbon = docket.querySelector('${CARBON_SELECTOR}')
   const message = docket.querySelector('.wz-docket-message')
   const hero = document.querySelector('#wz-hero-wa')
@@ -74,7 +86,7 @@ export default {
   states: ['load'],
   async run(page, context) {
     const load = await measureAtTop(page)
-    // Without a docket there is nothing to type into, and the gate skips.
+    // Without a docket there is nothing to type into or to measure.
     if (load.exists) await typeSuburb(context)
     return { load, typed: await measureAtTop(page) }
   },

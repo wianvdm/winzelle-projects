@@ -64,6 +64,8 @@ export interface G17Result {
   points: G17Point[]
   undecided: G17Undecided[]
   inked: G17Inked[]
+  // How many shown elements answer each named selector.
+  shown: Record<string, number>
   lighter: { count: number; positions: G17Position[] }
   board: string | null
 }

@@ -157,6 +157,13 @@
         .filter(isShown)
         .map(pinOf)
         .filter(Boolean),
+      // Also the named elements that are no subject, so that none goes unseen.
+      shown: Object.fromEntries(
+        names.map((name) => [
+          name,
+          [...document.querySelectorAll(name)].filter(isShown).length,
+        ]),
+      ),
     }
   }
 
