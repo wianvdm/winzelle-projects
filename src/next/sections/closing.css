@@ -142,8 +142,9 @@
   text-decoration: underline;
 }
 
-/* ===== Map print (spec S6): a still picture of the map until the visitor
-   asks for the live one (src/next/map/ContactMap.tsx) ===== */
+/* ===== Map print (spec S6, #144): the words, the show strip and the suburb
+   key round the map. Leaflet's own parts are in src/next/map/map.css, which
+   loads with the map. ===== */
 
 .wz-map-print {
   /* Holds its own pin, which would otherwise hang on the board. */
@@ -157,79 +158,59 @@
   transform: rotate(0.3deg);
 }
 
+/* Clear of the card and the job note, which hang over the print's left. */
+.wz-map-head,
+.wz-map-frame,
+.wz-map-show,
+.wz-map-key,
+.wz-map-status,
+.wz-map-caption {
+  margin-left: 492px;
+}
+
+.wz-map-head {
+  max-width: 640px;
+  margin-top: 4px;
+  margin-bottom: 10px;
+}
+
+.wz-map-title {
+  font: 600 var(--text-wz-3) / 1.15 var(--font-wz-serif);
+  color: var(--color-wz-navy);
+}
+
+.wz-map-lead {
+  margin-top: 4px;
+  font-size: var(--text-wz-1);
+  line-height: 1.45;
+  color: var(--color-wz-steel);
+}
+
 .wz-map-frame {
   position: relative;
-  height: 560px;
+  height: 440px;
   overflow: hidden;
   background: var(--color-wz-mist);
 }
 
-/* The picture's pin location lands at 68% across, clear of the card. */
-.wz-map-preview {
+.wz-map-bay {
   position: absolute;
-  left: calc(68% - 640px);
-  top: calc(50% - 385px);
-  width: 1152px;
-  max-width: none;
-  height: auto;
-}
-
-.wz-map-mark {
-  position: absolute;
-  left: calc(68% - 14px);
-  top: calc(50% - 40px);
-  width: 28px;
-  height: 42px;
-}
-
-.wz-map-pin {
-  display: block;
-  width: 28px;
-  height: 42px;
-}
-
-.wz-map-tag {
-  position: absolute;
-  left: 36px;
-  top: -12px;
-  padding: 4px 10px 5px;
-  white-space: nowrap;
-  color: var(--color-wz-navy);
-  font-size: var(--text-wz-1);
-  font-weight: 600;
-  text-decoration: none;
-  background: var(--color-wz-sheet);
-  border: var(--wz-ink-line);
-}
-
-@media (hover: hover) {
-  .wz-map-tag:hover {
-    text-decoration: underline;
-  }
-}
-
-/* Leaflet draws into this once the visitor asks; the ring sits inside
-   because the frame clips anything outside. */
-.wz-map-live {
-  position: absolute;
-  inset: 0;
   z-index: 1;
+  inset: 0;
 }
 
-.wz-map-frame .wz-map-live:focus-visible {
+/* The ring sits inside because the frame clips anything outside. */
+.wz-map-frame .wz-map-bay:focus-visible {
   outline-offset: -3px;
 }
 
 .wz-map-show {
-  position: absolute;
-  z-index: 2;
-  right: 12px;
-  bottom: 12px;
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  max-width: calc(100% - 24px);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 10px;
+  margin-right: 2px;
   padding: 10px 12px;
   font-size: var(--text-wz-1);
   color: var(--color-wz-steel);
@@ -249,24 +230,224 @@
   cursor: pointer;
 }
 
-.wz-map-show .wz-map-failed {
+.wz-map-show .wz-map-back {
+  color: var(--color-wz-navy);
+  background: var(--color-wz-sheet);
+  border: var(--wz-ink-line);
+}
+
+.wz-map-failed {
   color: var(--color-wz-navy);
   font-weight: 600;
 }
 
-.wz-map-print figcaption {
+/* A full-size target that still reads as part of the sentence. */
+.wz-map-failed a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.wz-map-hint[data-live] {
+  color: var(--color-wz-navy);
+}
+
+.wz-map-status {
+  min-height: 44px;
+  margin-top: 10px;
+  font-size: var(--text-wz-1);
+  line-height: 1.45;
+  color: var(--color-wz-navy);
+}
+
+.wz-map-status-name {
+  font-weight: 600;
+}
+
+.wz-map-caption {
   display: flex;
-  justify-content: space-between;
-  gap: 14px;
-  padding: 9px 2px 11px 500px;
+  flex-wrap: wrap;
+  gap: 0 18px;
+  padding: 6px 2px 8px;
   font-size: var(--text-wz-1);
 }
 
-.wz-map-print figcaption a {
+.wz-map-caption a {
   display: inline-flex;
   align-items: center;
   min-height: 24px;
   text-decoration: underline;
+}
+
+.wz-map-osm-credit {
+  color: var(--color-wz-steel);
+}
+
+/* On a line of its own. */
+.wz-map-edge-credit {
+  flex-basis: 100%;
+  font-size: 13px;
+  color: var(--color-wz-steel);
+}
+
+/* ---- The suburb key: two rows of tags, a button for the rest at the end of
+   the second (fitKey in ContactMap.tsx), the business on a line below ---- */
+
+.wz-map-key {
+  margin-top: 12px;
+  margin-right: 2px;
+}
+
+/* The list lays out as its items, so the button after it flows on from the
+   last shown tag. */
+.wz-key-run {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.wz-key-list {
+  display: contents;
+}
+
+/* Open, a full-width break puts the button below the last tag. */
+.wz-key-run:has(> .wz-key-more[aria-expanded='true']) > .wz-key-list::after {
+  content: '';
+  flex-basis: 100%;
+}
+
+.wz-key-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 10px;
+  color: var(--color-wz-navy);
+  font: 600 var(--text-wz-1) / 1.2 var(--font-wz-serif);
+  text-align: left;
+  background: var(--color-wz-tag-paper);
+  border: var(--wz-ink-line);
+  box-shadow: var(--shadow-wz-note);
+  cursor: pointer;
+}
+
+.wz-key-count {
+  font: 500 13px / 1 var(--font-wz-voice);
+  font-variant-numeric: lining-nums tabular-nums;
+  white-space: nowrap;
+  color: var(--color-wz-steel);
+}
+
+/* A small print outline before the figure. */
+.wz-key-count::before {
+  content: '';
+  display: inline-block;
+  width: 9px;
+  height: 7px;
+  margin-right: 3px;
+  border: 1.5px solid currentColor;
+  border-radius: 1px;
+}
+
+/* The figure's word, read out and never drawn. */
+.wz-key-unit {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.wz-key-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 4px 8px;
+  color: var(--color-wz-navy);
+  font: 600 var(--text-wz-1) / 1.2 var(--font-wz-serif);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  background: transparent;
+  border: 1.5px solid transparent;
+  cursor: pointer;
+}
+
+.wz-key-more::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+}
+
+.wz-key-more[aria-expanded='true']::after {
+  transform: translateY(2px) rotate(225deg);
+}
+
+.wz-key-home {
+  margin-top: 8px;
+  padding-top: 4px;
+  border-top: var(--wz-hairline);
+}
+
+.wz-key-business {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 3px 10px 3px 8px;
+  color: var(--color-wz-navy);
+  font: 400 var(--text-wz-1) / 1.2 var(--font-wz-serif);
+  text-align: left;
+  background: transparent;
+  border: 1.5px solid transparent;
+  cursor: pointer;
+}
+
+/* The map pin's colour. */
+.wz-key-business::before {
+  content: '';
+  flex: none;
+  width: 9px;
+  height: 9px;
+  background: var(--color-wz-pin-print);
+  border-radius: 50%;
+}
+
+.wz-key-business-name {
+  font-weight: 600;
+}
+
+@media (hover: hover) {
+  .wz-key-tag:hover,
+  .wz-key-more:hover,
+  .wz-key-business:hover {
+    background: var(--color-wz-sheet);
+  }
+}
+
+/* After the hover rule, so a pressed entry keeps its colours under it. */
+.wz-key-tag[aria-pressed='true'],
+.wz-key-business[aria-pressed='true'] {
+  color: #ffffff;
+  background: var(--color-wz-navy);
+}
+
+.wz-key-tag[aria-pressed='true'] .wz-key-count {
+  color: var(--color-wz-mist);
+}
+
+.wz-key-business[aria-pressed='true']::before {
+  background: var(--color-wz-sheet);
 }
 
 /* ===== Footer (spec S7): the title block along the foot of the page,
@@ -438,34 +619,37 @@
     transform: none;
   }
 
+  .wz-map-head,
+  .wz-map-show,
+  .wz-map-key,
+  .wz-map-status {
+    margin-inline: 2px;
+  }
+
+  .wz-map-head {
+    margin-top: 2px;
+  }
+
+  .wz-map-frame,
+  .wz-map-caption {
+    margin-left: 0;
+  }
+
   .wz-map-frame {
-    height: 300px;
+    height: 340px;
   }
 
-  .wz-map-preview {
-    left: calc(50% - 640px);
-  }
-
-  .wz-map-mark {
-    left: calc(50% - 14px);
-  }
-
-  /* Centred under the pin, so the tag never covers it. */
-  .wz-map-tag {
-    left: 50%;
-    top: 48px;
-    transform: translateX(-50%);
-  }
-
-  /* Above the pin: under it the tag fills the short frame. */
-  .wz-map-show {
-    top: 12px;
-    bottom: auto;
-  }
-
-  .wz-map-print figcaption {
+  .wz-map-caption {
     flex-direction: column;
-    padding-left: 2px;
+    align-items: flex-start;
+  }
+
+  /* Phone targets. */
+  .wz-map-caption a,
+  .wz-key-tag,
+  .wz-key-more,
+  .wz-key-business {
+    min-height: 44px;
   }
 
   /* The card's links are phone targets; the call link is a call action. */

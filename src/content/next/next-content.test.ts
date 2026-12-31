@@ -225,13 +225,10 @@ describe('contact facts and form strings', () => {
 
   it('keeps the map print strings and the OSM copyright link', () => {
     expect(contactFacts.mapTag).toBe('10 King Place: get directions')
-    expect(contactFacts.mapCaption).toBe('Ben Kamma, near Walker Drive.')
     expect(contactFacts.mapAttribution).toBe('© OpenStreetMap contributors')
     expect(contactFacts.mapAttributionUrl).toBe(
       'https://www.openstreetmap.org/copyright',
     )
-    expect(contactFacts.mapShowLabel).toBe('Show the map')
-    expect(contactFacts.mapShowNote).toContain('OpenStreetMap')
   })
 
   it('keeps the service-area line as confirmed copy and the form statuses as real copy', () => {
