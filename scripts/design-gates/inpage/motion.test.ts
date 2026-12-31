@@ -82,4 +82,42 @@ describe('sampleMotion', () => {
     page.frame(566)
     expect((await page.result).longestFrameMs).toBe(100)
   })
+
+  // A frame's timestamp is set before the browser runs its events, so a press
+  // can be stamped after the frame that already shows its answer.
+  it('counts a long frame after a press stamped later than it', async () => {
+    const page = await samplingPage()
+    page.frame(100)
+    page.input('pointerup', 210)
+    page.frame(200)
+    page.move()
+    page.frame(500)
+    page.frame(800)
+    const sample = await page.result
+    expect(sample.lastChangeMs).toBe(300)
+    expect(sample.longestFrameMs).toBe(300)
+  })
+
+  it('leaves no time below zero for an answer in that frame', async () => {
+    const page = await samplingPage()
+    page.frame(100)
+    page.input('pointerup', 210)
+    page.move()
+    page.frame(200)
+    page.frame(300)
+    page.frame(600)
+    expect((await page.result).frames.map((frame) => frame.t)).toEqual([0])
+  })
+
+  it('counts from the frame after the last of two inputs', async () => {
+    const page = await samplingPage()
+    page.input('pointerdown', 110)
+    page.frame(100)
+    page.input('pointerup', 230)
+    page.frame(200)
+    page.move()
+    page.frame(300)
+    page.frame(600)
+    expect((await page.result).lastChangeMs).toBe(100)
+  })
 })
