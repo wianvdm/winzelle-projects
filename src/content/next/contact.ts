@@ -15,14 +15,8 @@ export interface ContactFacts {
   contactLead: string
   contactHeading: string
   mapTag: string
-  mapCaption: string
-  mapLinkLabel: string
   mapAttribution: string
   mapAttributionUrl: string
-  mapShowLabel: string
-  mapShowNote: string
-  mapFailedNote: string
-  mapRegionLabel: string
   mapPinLabel: string
 }
 
@@ -46,16 +40,8 @@ export const contactFacts: ContactFacts = {
     "WhatsApp is quickest. Send a photo and your suburb and we'll arrange a time to come and look.",
   contactHeading: 'Tell us what needs doing',
   mapTag: '10 King Place: get directions',
-  mapCaption: 'Ben Kamma, near Walker Drive.',
-  mapLinkLabel:
-    'Directions to 10 King Place, Ben Kamma, on OpenStreetMap (opens in a new tab)',
   mapAttribution: '© OpenStreetMap contributors',
   mapAttributionUrl: 'https://www.openstreetmap.org/copyright',
-  mapShowLabel: 'Show the map',
-  mapShowNote: 'The map loads from OpenStreetMap.',
-  mapFailedNote: 'The map did not load. Try again, or use the directions.',
-  mapRegionLabel:
-    'Map around 10 King Place, Ben Kamma. Arrow keys move it; plus and minus zoom.',
   mapPinLabel: 'Winzelle Projects, 10 King Place, Ben Kamma',
 }
 

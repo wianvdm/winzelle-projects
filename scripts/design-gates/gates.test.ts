@@ -61,7 +61,14 @@ const ACTIVE_MAP = {
   control: 'Show the map',
   tilesLoaded: 12,
   zoom: 15,
+  drawnBase: 0,
   zoomIn: { found: true, tilesLoaded: 9, zoom: 16 },
+  overlays: {
+    tilesLoaded: 9,
+    outline: true,
+    aboveTiles: true,
+    noteInFrame: true,
+  },
 }
 
 // The screenshot sets probe.mjs captures on a full run.
@@ -733,6 +740,57 @@ describe('finalise verdicts', () => {
     expect(texts(g11.failures)).toEqual([
       "zoom-in did not settle on the next level's tiles (zoom 15 to mixed)",
     ])
+  })
+
+  const overlays = (found: object) => ({
+    overlays: { ...ACTIVE_MAP.overlays, ...found },
+  })
+  const AFTER = 'after pressing Central on the live map, '
+  it.each<[string, object, string]>([
+    [
+      'the drawn base stays',
+      { drawnBase: 40 },
+      'the drawn base is not gone from the live map (elements left: 40)',
+    ],
+    [
+      'the drawn base was not read',
+      { drawnBase: undefined },
+      'the drawn base is not gone from the live map (elements left: not read)',
+    ],
+    [
+      'no tile is left',
+      overlays({ tilesLoaded: 0 }),
+      `${AFTER}no tile is left under the overlays`,
+    ],
+    [
+      'the outline is missing',
+      overlays({ outline: false }),
+      `${AFTER}Central's outline is not drawn`,
+    ],
+    [
+      'the outline is under the tiles',
+      overlays({ aboveTiles: false }),
+      `${AFTER}Central's outline is not above the tile pane`,
+    ],
+    [
+      'the photo note is outside the frame',
+      overlays({ noteInFrame: false }),
+      `${AFTER}Central's photo note is not pinned inside the map frame`,
+    ],
+  ])('fails G11 when %s', (_name, found, text) => {
+    const data = probeData({ survey: CONTACT_SURVEY })
+    data.parts.map = { ...ACTIVE_MAP, ...found }
+    const g11 = gate(finalise(data), 'G11')
+    expect(g11.status).toBe('fail')
+    expect(texts(g11.failures)).toEqual([text])
+  })
+
+  it('does not pass G11 when the live overlays were not read', () => {
+    const data = probeData({ survey: CONTACT_SURVEY })
+    data.parts.map = { ...ACTIVE_MAP, overlays: undefined }
+    const g11 = gate(finalise(data), 'G11')
+    expect(g11.status).toBe('fail')
+    expect(g11.failures).toHaveLength(4)
   })
 
   it('fails G11 when the contact section has no map control', () => {

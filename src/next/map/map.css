@@ -35,6 +35,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 .leaflet-tile,
 .leaflet-marker-icon,
 .leaflet-tile-container,
+.leaflet-pane > svg,
 .leaflet-zoom-box,
 .leaflet-layer {
   position: absolute;
@@ -44,8 +45,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 .leaflet-container {
   overflow: hidden;
-  font-size: var(--text-wz-1);
-  background: var(--color-wz-mist);
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -140,54 +139,44 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
   cursor: auto;
 }
 
-.leaflet-top,
 .leaflet-bottom {
   position: absolute;
+  bottom: 0;
   z-index: 1000;
   pointer-events: none;
-}
-
-.leaflet-top {
-  top: 0;
-}
-
-.leaflet-right {
-  right: 0;
-}
-
-.leaflet-bottom {
-  bottom: 0;
 }
 
 .leaflet-left {
   left: 0;
 }
 
-.leaflet-right .leaflet-control {
-  float: right;
-  margin-right: 12px;
-}
-
 .leaflet-left .leaflet-control {
-  margin-left: 12px;
-}
-
-.leaflet-top .leaflet-control {
-  margin-top: 12px;
+  margin-left: 10px;
 }
 
 .leaflet-bottom .leaflet-control {
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 }
 
-/* Zoom and pan animations; reduced motion turns them off in loadMap.ts. */
+/* Zoom and pan animations; loadMap.ts makes the map without them under
+   reduced motion, and the media query covers a later change. */
 
 .leaflet-zoom-animated {
   transform-origin: 0 0;
 }
 
+svg.leaflet-zoom-animated {
+  will-change: transform;
+}
+
 .leaflet-zoom-anim .leaflet-zoom-animated {
   transition: transform 0.25s cubic-bezier(0, 0, 0.25, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .leaflet-zoom-anim .leaflet-zoom-animated {
+    transition: none;
+  }
 }
 
 .leaflet-zoom-anim .leaflet-tile,
@@ -201,17 +190,32 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 /* Cursors and pointer events */
 
+.leaflet-interactive {
+  cursor: pointer;
+}
+
 .leaflet-grab {
   cursor: grab;
 }
 
-.leaflet-dragging .leaflet-grab {
+.leaflet-crosshair,
+.leaflet-crosshair .leaflet-interactive {
+  cursor: crosshair;
+}
+
+.leaflet-dragging .leaflet-grab,
+.leaflet-dragging .leaflet-grab .leaflet-interactive {
   cursor: grabbing;
 }
 
 .leaflet-marker-icon,
+.leaflet-pane > svg path,
 .leaflet-tile-container {
   pointer-events: none;
+}
+
+.leaflet-marker-icon.leaflet-interactive {
+  pointer-events: auto;
 }
 
 /* The zoom buttons, as sheet-white keys with the board's ink line. */
@@ -225,10 +229,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 .leaflet-bar a {
   display: block;
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   color: var(--color-wz-navy);
-  font: 600 24px / 38px var(--font-wz-serif);
+  font: 600 20px / 44px var(--font-wz-serif);
   text-align: center;
   text-decoration: none;
 }
@@ -248,8 +252,251 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
   cursor: default;
 }
 
-/* The pin and its directions tag, drawn by ContactMap inside Leaflet's
-   marker; the tag takes clicks although the marker itself does not. */
-.wz-map-marker .wz-map-tag {
+/* ===== The Bay map: what loadMap.ts draws over Leaflet's panes ===== */
+
+.wz-map-bay {
+  color: var(--color-wz-navy);
+  font: 400 var(--text-wz-1) / 1.3 var(--font-wz-serif);
+  /* The sea. */
+  background: var(--color-wz-mist);
+}
+
+/* ---- Place names of the drawn base */
+
+.wz-map-place {
+  color: var(--color-wz-steel);
+  white-space: nowrap;
+  text-shadow:
+    0 0 3px var(--color-wz-print-paper),
+    0 0 3px var(--color-wz-print-paper);
+}
+
+.wz-map-place[data-rank='1'] {
+  color: var(--color-wz-navy);
+  font-weight: 600;
+}
+
+.wz-map-bay[data-labels='1'] .wz-map-place:not([data-rank='1']),
+.wz-map-bay[data-labels='2'] .wz-map-place[data-rank='3'] {
+  display: none;
+}
+
+/* At the Bay view they sit on paper, so road and river lines stay behind
+   them, and step back in tone from the dots' names. */
+.wz-map-bay[data-overview] .wz-map-place {
+  padding: 0 3px;
+  color: var(--color-wz-steel);
+  background: rgba(251, 248, 241, 0.92);
+  /* Lets a hit test find the paper: the contrast check reads the ground
+     under a text that way. The dots are raised above the names. */
   pointer-events: auto;
+}
+
+.wz-map-place[data-covered] {
+  visibility: hidden;
+}
+
+/* ---- Suburb dots and their names */
+
+.wz-map-spot {
+  translate: -50% -50%;
+}
+
+.wz-map-spot:not([data-shown]) {
+  width: 14px;
+  height: 14px;
+  background: var(--color-wz-navy);
+  border: 2px solid var(--color-wz-sheet);
+  border-radius: 50%;
+  box-shadow: 0 1px 2px rgba(16, 38, 58, 0.35);
+}
+
+.wz-map-spot:not([data-shown]) > * {
+  display: none;
+}
+
+.wz-map-spot-name,
+.wz-map-business-name {
+  font-weight: 600;
+}
+
+.wz-map-spot-about {
+  font-weight: 400;
+}
+
+.wz-map-bay[data-named] .wz-map-spot:not([data-shown]) > .wz-map-spot-name {
+  position: absolute;
+  display: block;
+  padding: 0 4px;
+  white-space: nowrap;
+  background: rgba(251, 248, 241, 0.92);
+}
+
+.wz-map-spot[data-side='right']:not([data-shown]) > .wz-map-spot-name {
+  top: 50%;
+  left: calc(100% + 5px);
+  translate: 0 -50%;
+}
+
+.wz-map-spot[data-side='left']:not([data-shown]) > .wz-map-spot-name {
+  top: 50%;
+  right: calc(100% + 5px);
+  translate: 0 -50%;
+}
+
+.wz-map-spot[data-side='above']:not([data-shown]) > .wz-map-spot-name {
+  bottom: calc(100% + 3px);
+  left: 50%;
+  translate: -50% 0;
+}
+
+.wz-map-spot[data-side='below']:not([data-shown]) > .wz-map-spot-name {
+  top: calc(100% + 3px);
+  left: 50%;
+  translate: -50% 0;
+}
+
+.wz-map-spot[data-side='none']:not([data-shown]) > .wz-map-spot-name {
+  visibility: hidden;
+}
+
+/* ---- The notes: the shown suburb's photos, and the business address. Each
+   stands above its point on a leader; --wz-note-lift raises it further. */
+
+.wz-map-spot[data-shown],
+.wz-map-business {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px 10px 10px;
+  white-space: nowrap;
+  background: var(--color-wz-tag-paper);
+  border: 2px solid var(--color-wz-navy);
+  box-shadow: var(--shadow-wz-raised);
+  translate: -50% calc(-100% - 14px - var(--wz-note-lift, 0px));
+  cursor: default;
+}
+
+.wz-map-spot[data-shown]::before,
+.wz-map-business::before {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: calc(50% - 1px);
+  width: 2px;
+  height: calc(12px + var(--wz-note-lift, 0px));
+  background: var(--color-wz-navy);
+}
+
+.wz-map-spot[data-shown]::after {
+  content: '';
+  position: absolute;
+  top: calc(100% + 8px + var(--wz-note-lift, 0px));
+  left: calc(50% - 6px);
+  width: 12px;
+  height: 12px;
+  background: var(--color-wz-pin-print);
+  border-radius: 50%;
+  box-shadow: 2px 3px 3px -1px rgba(10, 26, 40, 0.45);
+}
+
+.wz-map-spot-count {
+  color: var(--color-wz-steel);
+  font-family: var(--font-wz-voice);
+  letter-spacing: 0.04em;
+}
+
+.wz-map-photos {
+  display: flex;
+  align-items: flex-end;
+  padding: 8px 2px 0;
+}
+
+.wz-map-photos > img {
+  flex: none;
+  width: 64px;
+  max-width: none;
+  height: 48px;
+  object-fit: cover;
+  background: var(--color-wz-mist);
+  border: 3px solid var(--color-wz-print-paper);
+  box-shadow: var(--shadow-wz-note);
+}
+
+.wz-map-photos > img + img {
+  margin-left: -14px;
+}
+
+.wz-map-photos > img:nth-child(odd) {
+  transform: rotate(-3deg);
+}
+
+.wz-map-photos > img:nth-child(even) {
+  transform: rotate(2.5deg);
+}
+
+/* The home pin marks the spot, so this note stands over the pin's head on a
+   short leader and has no pin head of its own. */
+.wz-map-business {
+  --wz-note-lift: 34px;
+  gap: 2px;
+  width: max-content;
+  max-width: 250px;
+  white-space: normal;
+}
+
+.wz-map-business::before {
+  height: 10px;
+}
+
+.wz-map-business-address {
+  color: var(--color-wz-steel);
+  line-height: 1.35;
+}
+
+.wz-map-business-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+}
+
+.wz-map-business-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--color-wz-navy);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ---- By screen */
+
+/* A dot takes presses on a computer: an invisible ring makes it 44px. */
+@media (min-width: 1100px) {
+  .wz-map-spot:not([data-shown])::after {
+    content: '';
+    position: absolute;
+    inset: -17px;
+  }
+}
+
+@media (max-width: 1099px) {
+  /* The dots have no names here, the key gives them. Any other place name
+     on the map would read as the name of the dot next to it. */
+  .wz-map-bay[data-overview] .wz-map-place {
+    visibility: hidden;
+  }
+
+  /* One finger scrolls the page: the dots are pictures, the key is the
+     control. */
+  .wz-map-bay .wz-map-spot:not([data-shown]) {
+    pointer-events: none;
+  }
+
+  .wz-map-photos > img {
+    width: 52px;
+    height: 40px;
+  }
 }

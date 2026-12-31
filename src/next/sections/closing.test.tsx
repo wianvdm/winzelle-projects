@@ -148,7 +148,7 @@ describe('ContactCard', () => {
     expect(whatsapp.textContent).toBe('WhatsApp us082 878 1557')
   })
 
-  it('hangs the card over the map print, which starts as a still picture', () => {
+  it('hangs the card over the map print, whose map loads after the page', () => {
     renderContactCard()
 
     const board = document.querySelector('.wz-contact-board')
@@ -292,15 +292,20 @@ describe('closing.css', () => {
     expect(css).not.toMatch(/data:/)
   })
 
-  it('places the map pin as the prototype does: 68% across, centred on one column', () => {
+  it('keeps the map print clear of the card, with its frame at both heights', () => {
     expect(css).toMatch(
-      /\.wz-map-preview \{\s+position: absolute;\s+left: calc\(68% - 640px\);\s+top: calc\(50% - 385px\);\s+width: 1152px;/,
+      /\.wz-map-head,\s+\.wz-map-frame,\s+\.wz-map-show,\s+\.wz-map-key,\s+\.wz-map-status,\s+\.wz-map-caption \{\s+margin-left: 492px;/,
     )
     expect(css).toMatch(
-      /\.wz-map-mark \{\s+position: absolute;\s+left: calc\(68% - 14px\);/,
+      /\.wz-map-frame \{\s+position: relative;\s+height: 440px;/,
     )
     const oneColumn = css.slice(css.indexOf('@media (max-width: 1099px)'))
-    expect(oneColumn).toMatch(/\.wz-map-frame \{\s+height: 300px;/)
-    expect(oneColumn).toMatch(/\.wz-map-mark \{\s+left: calc\(50% - 14px\);/)
+    expect(oneColumn).toMatch(/\.wz-map-frame \{\s+height: 340px;/)
+    expect(oneColumn).toMatch(
+      /\.wz-map-frame,\s+\.wz-map-caption \{\s+margin-left: 0;/,
+    )
+    expect(oneColumn).toMatch(
+      /\.wz-map-head,\s+\.wz-map-show,\s+\.wz-map-key,\s+\.wz-map-status \{\s+margin-inline: 2px;/,
+    )
   })
 })
