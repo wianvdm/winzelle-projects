@@ -366,7 +366,7 @@ gate, so they are checked in the run outcome rather than under a gate id.
   G23.
 - `steps/`: discovered probe steps; ships G12's structure run at 1440 and 390,
   the G4, G5 and G10 runs in `film-pulled`, the G5, G6 and G10 runs in
-  `job-note-open`, and the G16, G19, G20 and G23 steps.
+  `job-note-open`, and the G16, G17, G19, G20 and G23 steps.
 - `g7/`: discovered WhatsApp message scenarios; ships `general-links` (hero,
   sticky bar and contact card carry one message at load and after each tile).
 - `lib/`: Node-side motion-budget and rotated-overlap measurements and tests.
