@@ -1,3 +1,9 @@
+export interface G21Hit {
+  point: string
+  onLink: boolean
+  receiver?: string | null
+}
+
 export interface G21Entry {
   step: string
   state: string
@@ -7,10 +13,12 @@ export interface G21Entry {
     shown?: boolean
     box?: { top: number; left: number; bottom: number; right: number }
     viewport?: { width: number; height: number }
+    hits?: G21Hit[]
   } | null
 }
 
 export const HERO_SELECTOR: string
+export const HIT_POINTS: { name: string; across: number; down: number }[]
 export const PHONE_SIZE_PX: number
 
 declare const gate: {

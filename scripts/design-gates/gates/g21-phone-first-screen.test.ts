@@ -1,9 +1,17 @@
 import { describe, expect, it } from 'vitest'
 
-import gate, { type G21Entry } from './g21-phone-first-screen.mjs'
+import gate, {
+  HIT_POINTS,
+  type G21Entry,
+  type G21Hit,
+} from './g21-phone-first-screen.mjs'
 
 const INSIDE = { top: 453, left: 16, bottom: 513, right: 374 }
 const PHONE = { width: 390, height: 844 }
+const ON_LINK: G21Hit[] = HIT_POINTS.map(({ name }) => ({
+  point: name,
+  onLink: true,
+}))
 
 function entry(box: Partial<typeof INSIDE> = {}, shown = true): G21Entry {
   return {
@@ -15,9 +23,20 @@ function entry(box: Partial<typeof INSIDE> = {}, shown = true): G21Entry {
       shown,
       box: { ...INSIDE, ...box },
       viewport: PHONE,
+      hits: ON_LINK,
     },
   }
 }
+
+function withHits(hits: G21Hit[] | undefined, box = {}): G21Entry {
+  const base = entry(box)
+  return { ...base, result: { ...base.result!, hits } }
+}
+
+const centreMissedBy = (receiver: string | null): G21Hit[] => [
+  ...ON_LINK.slice(1),
+  { point: 'centre', onLink: false, receiver },
+]
 
 const absent: G21Entry = {
   ...entry(),
@@ -64,6 +83,37 @@ describe('G21 Phone first screen', () => {
 
     expect(result.status).toBe('fail')
     expect(result.failures[0].reason).toBe('the link is not shown')
+  })
+
+  it('fails a link covered at one point, naming the cover and the point', () => {
+    const result = verdict(withHits(centreMissedBy('div.wz-cover')))
+
+    expect(result.status).toBe('fail')
+    expect(result.failures).toHaveLength(1)
+    expect(result.failures[0].reason).toBe(
+      'the centre point is received by div.wz-cover, not the link',
+    )
+  })
+
+  it.each<[string, G21Hit[] | undefined]>([
+    ['no hits', undefined],
+    ['four hits', ON_LINK.slice(1)],
+    ['a null receiver', centreMissedBy(null)],
+  ])('is unknown, never a pass, with %s', (_name, hits) => {
+    expect(verdict(withHits(hits)).status).toBe('unknown')
+  })
+
+  it('still fails a link below the screen whose points hit nothing', () => {
+    const hits = HIT_POINTS.map(({ name }) => ({
+      point: name,
+      onLink: false,
+      receiver: null,
+    }))
+    const result = verdict(withHits(hits, { bottom: 845 }))
+
+    expect(result.status).toBe('fail')
+    expect(result.failures).toHaveLength(1)
+    expect(result.failures[0].reason).toContain('bottom edge at 845px')
   })
 
   it('skips only when the link is absent in every entry', () => {

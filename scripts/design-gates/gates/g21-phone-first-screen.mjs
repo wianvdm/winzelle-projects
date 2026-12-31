@@ -2,6 +2,14 @@
 // 0 to the window's width and height however far the page has scrolled.
 export const PHONE_SIZE_PX = 390
 export const HERO_SELECTOR = '#wz-hero-wa'
+// Where the step hit-tests the link, as fractions of its width and height.
+export const HIT_POINTS = [
+  { name: 'centre', across: 0.5, down: 0.5 },
+  { name: 'upper left', across: 0.25, down: 0.25 },
+  { name: 'upper right', across: 0.75, down: 0.25 },
+  { name: 'lower left', across: 0.25, down: 0.75 },
+  { name: 'lower right', across: 0.75, down: 0.75 },
+]
 
 function isFiniteReading({ box, viewport }) {
   return [
@@ -12,6 +20,14 @@ function isFiniteReading({ box, viewport }) {
     viewport?.width,
     viewport?.height,
   ].every(Number.isFinite)
+}
+
+// A null receiver is a point outside the window, where nothing was tested.
+function isHitTested({ hits }) {
+  return (
+    hits?.length === HIT_POINTS.length &&
+    hits.every((hit) => hit.onLink === true || Boolean(hit.receiver))
+  )
 }
 
 function kindOf(result) {
@@ -34,8 +50,18 @@ function problemsOf({ shown, box, viewport }) {
   ].filter(Boolean)
 }
 
+function coversOf({ hits }) {
+  return (hits ?? [])
+    .filter((hit) => !hit.onLink && hit.receiver)
+    .map(
+      ({ point, receiver }) =>
+        `the ${point} point is received by ${receiver}, not the link`,
+    )
+}
+
 function failuresOf(reading) {
-  return problemsOf(reading.result).map((reason) => ({
+  const reasons = [...problemsOf(reading.result), ...coversOf(reading.result)]
+  return reasons.map((reason) => ({
     selector: HERO_SELECTOR,
     text: `${reading.step} / ${reading.state}: ${HERO_SELECTOR}`,
     reason,
@@ -48,7 +74,9 @@ function statusOf(readings, failures) {
   if (failures.length) return 'fail'
   if (!readings.length) return 'unknown'
   if (readings.every((reading) => reading.kind === 'absent')) return 'skipped'
-  const complete = readings.every((reading) => reading.kind === 'measured')
+  const complete = readings.every(
+    (reading) => reading.kind === 'measured' && isHitTested(reading.result),
+  )
   return complete ? 'pass' : 'unknown'
 }
 
@@ -57,7 +85,8 @@ function summaryOf(readings) {
   const lines = readings.map(({ kind, result }) => {
     if (kind !== 'measured') return `${HERO_SELECTOR} ${kind}`
     const { box, viewport } = result
-    return `${HERO_SELECTOR} top ${box.top}px, bottom ${box.bottom}px in ${viewport.width}x${viewport.height}`
+    const hitNote = isHitTested(result) ? '' : ', hit test incomplete'
+    return `${HERO_SELECTOR} top ${box.top}px, bottom ${box.bottom}px in ${viewport.width}x${viewport.height}${hitNote}`
   })
   return lines.join('; ')
 }
