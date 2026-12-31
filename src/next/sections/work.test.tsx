@@ -29,6 +29,7 @@ import {
   workPhotosFor,
   type Trade,
 } from '../../content/next/index.ts'
+import { drawingsByTrade } from '../drawings/index.ts'
 import { HomeBoard } from '../NextPage.tsx'
 import { PickStateProvider } from '../pick-state.tsx'
 import { buildWhatsAppLink, photoMessage, workMessage } from '../whatsapp.ts'
@@ -55,6 +56,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 
@@ -169,28 +171,38 @@ describe('Our work board', () => {
   })
 
   it('agrees on the count for every trade, from a tile or from its tag', () => {
+    // The drawings are most of the page's elements, React redraws them on
+    // every press, and no count depends on them.
+    for (const trade of trades)
+      vi.spyOn(drawingsByTrade, trade.id).mockImplementation(() => <></>)
     renderPage()
+    // A role query over the whole page is slow in jsdom: find the two groups
+    // once and search only inside them.
+    const tiles = within(screen.getByRole('group', { name: 'Kinds of work' }))
+    const tagButtons = within(tags())
+    const allTag = tagButtons.getByRole('button', { name: 'All our work' })
 
     for (const trade of trades) {
       const expected = workPhotosFor(trade.id)
-      pickTile(trade)
+      fireEvent.click(tiles.getByRole('button', { name: trade.label }))
       const fromTile = { captions: shownCaptions(), status: status() }
 
       if (!expected.length) {
         expect(fromTile.captions).toHaveLength(TOTAL_PRINTS)
         expect(fromTile.status).toBe(trade.noPhotosStatus)
-        expect(tag('All our work').getAttribute('aria-pressed')).toBe('true')
+        expect(allTag.getAttribute('aria-pressed')).toBe('true')
         continue
       }
 
       expect(fromTile.captions).toEqual(expected.map(photoCaption))
       const noun = expected.length === 1 ? 'photo' : 'photos'
       expect(fromTile.status).toBe(`${trade.label}: ${expected.length} ${noun}`)
-      expect(tag(trade.label).getAttribute('aria-pressed')).toBe('true')
+      const tradeTag = tagButtons.getByRole('button', { name: trade.label })
+      expect(tradeTag.getAttribute('aria-pressed')).toBe('true')
 
-      fireEvent.click(tag('All our work'))
+      fireEvent.click(allTag)
       expect(shownPrints()).toHaveLength(TOTAL_PRINTS)
-      fireEvent.click(tag(trade.label))
+      fireEvent.click(tradeTag)
       expect({ captions: shownCaptions(), status: status() }).toEqual(fromTile)
     }
   })
