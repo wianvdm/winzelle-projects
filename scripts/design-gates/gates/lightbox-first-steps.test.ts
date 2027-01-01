@@ -3,7 +3,10 @@ import { describe, expect, it } from 'vitest'
 import { finalise } from '../gates.mjs'
 // @ts-expect-error the script ships no type declarations
 import { discover } from '../probe.mjs'
-import step, { dialogFindings } from '../steps/g06-lightbox-first.mjs'
+import step, {
+  behindFindings,
+  dialogFindings,
+} from '../steps/g06-lightbox-first.mjs'
 
 const STATE = 'lightbox-first'
 const VIEWPORT = { width: 390, height: 844 }
@@ -104,7 +107,71 @@ const CLEAN = {
 }
 const WIDE = { ...CLEAN, scrollWidth: 710 }
 
+const element = (selector: string, top: number) => ({
+  selector,
+  box: [15, top, 360, 44],
+  isRail: false,
+})
+const rail = (top: number) => ({
+  ...element('div.wz-rail-tags', top),
+  isRail: true,
+})
+const openPage = (...elements: ReturnType<typeof element>[]) => ({
+  isOpen: true,
+  scroll: '0,900',
+  elements,
+})
+const closedPage = (...elements: ReturnType<typeof element>[]) => ({
+  ...openPage(...elements),
+  isOpen: false,
+})
+const STILL = closedPage(element('body', 0), rail(1690))
+
 describe("G6's lightbox step", () => {
+  it('finds nothing when the page keeps its boxes', () => {
+    const open = openPage(element('body', 0.5), rail(1690))
+    expect(behindFindings(open, STILL)).toEqual([])
+  })
+
+  it('names a box the open photo moves, with both boxes', () => {
+    const open = openPage(element('body', 0), rail(2862))
+    expect(behindFindings(open, STILL)).toEqual([
+      expect.objectContaining({
+        selector: 'div.wz-rail-tags',
+        text: 'moved behind the open photo (boxes moved: 1): 15,2862 360x44 open, 15,1690 360x44 closed',
+      }),
+    ])
+  })
+
+  it('names the rail first and only a few of many moved boxes', () => {
+    const others = (top: number) =>
+      Array.from({ length: 20 }, (_, index) => element(`p${index}`, top))
+    const found = behindFindings(
+      openPage(...others(10), rail(2862)),
+      closedPage(...others(0), rail(1690)),
+    )
+    expect(found).toHaveLength(5)
+    expect(found[0]!.selector).toBe('div.wz-rail-tags')
+  })
+
+  it.each([
+    ['no rail', closedPage(element('body', 0))],
+    ['two rails', closedPage(rail(1690), rail(1690))],
+    ['a rail with no box', closedPage({ ...rail(0), box: null as never })],
+  ])('throws on a page with %s', (_case, closed) => {
+    const open = { ...closed, isOpen: true }
+    expect(() => behindFindings(open, closed)).toThrow('with a box')
+  })
+
+  it.each([
+    ['the photo never closed', openPage(...STILL.elements), 'open and closed'],
+    ['the page scrolled', { ...STILL, scroll: '0,0' }, 'scrolled the page'],
+    ['an element went', closedPage(rail(1690)), 'changed the elements'],
+  ])('throws when %s', (_case, closed, message) => {
+    const open = openPage(element('body', 0), rail(1690))
+    expect(() => behindFindings(open, closed)).toThrow(message)
+  })
+
   it('finds nothing in a dialog that holds its content', () => {
     expect(dialogFindings(CLEAN)).toEqual([])
   })
@@ -144,8 +211,9 @@ describe("G6's lightbox step", () => {
     footerBaseRowHeight: 64,
   })
 
-  async function run(measure: object) {
+  async function run(measure: object, openRailTop = 1690) {
     let width = 0
+    let isOpen = true
     const page = {
       send: async (_method: string, params: object) => {
         width = (params as { width: number }).width
@@ -154,11 +222,20 @@ describe("G6's lightbox step", () => {
         name === 'reflow' ? reflowed(width) : { rest: true, moving: [] },
       evaluate: async (expression: string) => {
         if (expression.includes('dialogs.length')) return null
-        return measure
+        if (expression.includes('.close()')) return (isOpen = false)
+        if (!expression.includes('isRail')) return measure
+        return isOpen ? openPage(rail(openRailTop)) : closedPage(rail(1690))
       },
+      mouseAway: async () => {},
     }
-    return step.run(page, { size: 390 })
+    const reach = async () => (isOpen = true)
+    return step.run(page, { size: 390, reach })
   }
+
+  it('puts a moved box into the phone run alone', async () => {
+    const { runs } = await run(CLEAN, 2862)
+    expect(runs.map(({ clipped }) => clipped.length)).toEqual([1, 0])
+  })
 
   it('turns the gate red when only the dialog overflows', async () => {
     const result = await run(WIDE)

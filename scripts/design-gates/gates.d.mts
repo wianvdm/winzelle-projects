@@ -88,7 +88,7 @@ export function classifyRequest(
 ): RequestVerdict
 export function gateOutcome(result: ProbeResult): GateOutcome
 /**
- * A missing survey or section, skipped gates and pending rules, which fail a
+ * A missing survey, section or gate, skipped gates and pending rules, which fail a
  * run that expects a whole page.
  */
 export function incompleteRules(result: ProbeResult): string[]

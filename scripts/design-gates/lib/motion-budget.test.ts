@@ -54,6 +54,21 @@ describe('motionBudget', () => {
     expect(over.failures[0].reason).toContain('within 250ms')
   })
 
+  it('writes the frame times into a settle failure and keeps them', () => {
+    const frameTimes = { longestFrameMs: 233.6, medianFrameMs: 83.3 }
+    const result = motionBudget(sample({ lastChangeMs: 383.3, ...frameTimes }))
+    expect(result.failures[0].text).toBe(
+      'last change at 383.3ms (longest frame 233.6ms, median 83.3ms)',
+    )
+    expect(result).toMatchObject(frameTimes)
+    expect(motionBudget(sample(frameTimes))).toMatchObject(frameTimes)
+  })
+
+  it('leaves frame times out of the text when the sample has none', () => {
+    const result = motionBudget(sample({ lastChangeMs: 383.3 }))
+    expect(result.failures[0].text).toBe('last change at 383.3ms')
+  })
+
   it('fails a 2ms change under reduced motion', () => {
     const result = motionBudget(
       sample({ reducedMotion: true, lastChangeMs: 2 }),

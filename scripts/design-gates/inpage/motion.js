@@ -110,7 +110,7 @@
   }
 
   function onInput(event) {
-    if (running && event.isTrusted) running.lastInputAt = event.timeStamp
+    if (running && event.isTrusted) running.zero = null
   }
   for (const name of ['pointerdown', 'pointerup', 'keydown'])
     document.addEventListener(name, onInput, true)
@@ -123,10 +123,7 @@
       gaps: [],
       previous: null,
       previousTime: null,
-      firstTime: null,
       zero: null,
-      lastInputAt: null,
-      appliedInputAt: null,
       durationMs: DEFAULT_SAMPLE_MS,
       finish: null,
       ready: null,
@@ -142,21 +139,15 @@
   function tick(timestamp) {
     const sample = running
     if (!sample) return
-    if (sample.firstTime === null) sample.firstTime = timestamp
     if (sample.previousTime !== null)
-      sample.gaps.push(timestamp - sample.previousTime)
+      sample.gaps.push({
+        from: sample.previousTime,
+        ms: timestamp - sample.previousTime,
+      })
     sample.previousTime = timestamp
-    // Zero follows the last trusted input, not the sample's scheduling delay:
-    // the first frame at or after it is the page's first chance to answer.
-    if (sample.zero === null) sample.zero = sample.firstTime
-    if (
-      sample.lastInputAt !== null &&
-      sample.appliedInputAt !== sample.lastInputAt &&
-      timestamp >= sample.lastInputAt
-    ) {
-      sample.zero = timestamp
-      sample.appliedInputAt = sample.lastInputAt
-    }
+    // The first frame after the last trusted input already shows the page's
+    // answer, though its timestamp can be a little older than the input's.
+    if (sample.zero === null) sample.zero = timestamp
     const current = capture(sample.previous)
     if (current.movers.length)
       sample.frames.push({ time: timestamp, movers: current.movers })
@@ -167,14 +158,7 @@
       sample.resolveReady(true)
       sample.resolveReady = null
     }
-    const inputApplied =
-      sample.lastInputAt === null ||
-      sample.appliedInputAt === sample.lastInputAt
-    if (
-      sample.finish &&
-      inputApplied &&
-      timestamp >= sample.zero + sample.durationMs
-    ) {
+    if (sample.finish && timestamp >= sample.zero + sample.durationMs) {
       const finish = sample.finish
       running = null
       finish(resultFor(sample))
@@ -190,6 +174,11 @@
   }
 
   function resultFor(sample) {
+    const gaps = sample.gaps.map((gap) => gap.ms)
+    // Frames before zero, such as those before a press, delay no answer.
+    const gapsFromZero = sample.gaps
+      .filter((gap) => gap.from >= sample.zero)
+      .map((gap) => gap.ms)
     const frames = sample.frames.map((frame) => ({
       t: round(frame.time - sample.zero, 3),
       movers: frame.movers,
@@ -198,8 +187,8 @@
       ms: sample.durationMs,
       reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
       frameCount: sample.gaps.length + 1,
-      medianFrameMs: round(median(sample.gaps), 3),
-      longestFrameMs: round(Math.max(0, ...sample.gaps), 3),
+      medianFrameMs: round(median(gaps), 3),
+      longestFrameMs: round(Math.max(0, ...gapsFromZero), 3),
       frames,
       documentScroll: sample.documentScroll.map((entry) => ({
         t: round(entry.time - sample.zero, 3),

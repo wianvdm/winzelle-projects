@@ -611,6 +611,9 @@ describe('Lightbox', () => {
     expect(css).toMatch(
       /html:has\(\.wz-lightbox\[open\]\)\s*\{\s*overflow:\s*hidden;/,
     )
+    expect(css).toMatch(
+      /html:has\(\.wz-lightbox\[open\]\) body\s*\{\s*overflow-x:\s*visible;/,
+    )
   })
 })
 

@@ -351,18 +351,28 @@ async function runShippedStep(
   const step = steps.find(
     (found: { file: string }) => found.file === `g06-${state}.mjs`,
   )
+  // What the lightbox step compares behind its photo, open and closed.
+  const rail = { selector: 'div', box: [0, 0, 1, 1], isRail: true }
   const bySize = []
   for (const size of step.sizes) {
     let width = 0
+    let isOpen = true
     const page = {
       send: async (_method: string, params: { width: number }) => {
         width = params.width
       },
       call: async (name: string) =>
         name === 'reflow' ? inPage(width) : { rest: true, moving: [] },
-      evaluate: async (expression: string) => read(width, expression),
+      evaluate: async (expression: string) => {
+        if (expression.includes('.close()')) return (isOpen = false)
+        if (expression.includes('isRail'))
+          return { isOpen, scroll: '0,0', elements: [rail] }
+        return read(width, expression)
+      },
+      mouseAway: async () => {},
     }
-    const result = await step.run(page, { size, state })
+    const reach = async () => (isOpen = true)
+    const result = await step.run(page, { size, state, reach })
     bySize.push(entry(size, result, state))
   }
   return bySize

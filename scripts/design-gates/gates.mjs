@@ -3,8 +3,8 @@
 // pass · fail · manual (nothing failed, but some items need a person to look)
 // skipped (the page has none of the gate's subject yet while it is built up;
 // a skipped gate is never a pass) · unknown (the check could not run).
-// incompleteRules() turns missing sections, skips and pending rules into
-// failures once the page must be whole (--expect-complete).
+// incompleteRules() turns missing sections and gates, skips and pending rules
+// into failures once the page must be whole (--expect-complete).
 const TITLES = {
   G1: 'Text contrast',
   G2: 'Non-text contrast',
@@ -1612,8 +1612,39 @@ export function gateOutcome(result) {
 // For a page that must be whole (--expect-complete, from the cutover in #105
 // on): a missing section, a skipped gate or a pending rule then means a section
 // id is missing or renamed, not a section still to come, and a missing survey
-// proves no section is there, so each one fails the run.
+// proves no section is there, so each one fails the run. So does a missing
+// gate: a discovered gate whose files are removed or renamed leaves no entry,
+// and gateOutcome ignores an entry whose status is no verdict.
+const VERDICTS = new Set(['pass', 'fail', 'manual', 'skipped', 'unknown'])
+const EXPECTED_GATE_IDS = [
+  'G1',
+  'G2',
+  'G3',
+  'G4',
+  'G5',
+  'G6',
+  'G7',
+  'G8',
+  'G9',
+  'G10',
+  'G11',
+  'G12',
+  'G16',
+  'G17',
+  'G18',
+  'G19',
+  'G20',
+  'G21',
+  'G22',
+  'G23',
+  'G24',
+  'G25',
+]
+
 export function incompleteRules(result) {
+  const missingGates = EXPECTED_GATE_IDS.filter(
+    (id) => !VERDICTS.has(result.gates[id]?.status),
+  ).map((id) => `${id}: missing`)
   const gates = Object.values(result.gates)
   const skipped = gates
     .filter((gate) => gate.status === 'skipped')
@@ -1624,7 +1655,12 @@ export function incompleteRules(result) {
       (gate) =>
         `${gate.id} ${gate.title}: pending ${gate.pending.map((item) => item.text).join(', ')}`,
     )
-  return [...missingSections(result.survey), ...skipped, ...pending]
+  return [
+    ...missingSections(result.survey),
+    ...missingGates,
+    ...skipped,
+    ...pending,
+  ]
 }
 
 function missingSections(survey) {
